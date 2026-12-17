@@ -140,17 +140,17 @@ export default function({parentElement, data, setTriggerValue}) {
     return `<div class="inside"><button class="back" data-action="home">← Back to search</button>
       ${form()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Closest provisions':'Top match per jurisdiction'}</h2>
       <label class="model">${icon('tune',16)}<select aria-label="Search model" id="encoder">${options({base:'Multilingual E5',adapted:'Contrastive E5'},state.adapted?'adapted':'base')}</select>${icon('down',15)}</label></div>
-      ${!state.browse && state.ranked ? '<p class="hint">This collection covers expression and detention only. Other questions can return unrelated excerpts. For other topics, use your own source in the case simulator.</p>' : ''}
+      ${!state.browse && state.ranked ? '<p class="hint">This collection covers expression and detention. The case simulator searches the Ministry’s wider collection of Bangladesh laws.</p>' : ''}
       ${message() || `<div class="results">${ids.slice(0,state.limit).map(k=>source(passages[k])).join('')}</div>
       ${ids.length>state.limit?'<button class="more" data-action="more">Show more provisions</button>':''}`}</div>`
   }
 
 
-  const topics = {
-    'bd-39':'Expression and press freedom',
-    'bd-33-1-2':'Arrest, counsel and custody',
-    'bd-33-3-4':'Exceptions and detention review',
-    'bd-33-5-6':'Grounds for preventive detention'
+  function lawPreview(law) {
+    const title = law.id?.startsWith('law-') ? 'Ministry search excerpt' : 'Read the provision'
+    const link = `<a href="${escape(law.source_url)}" target="_blank" rel="noopener noreferrer">Official text ${icon('ext',15)}</a>`
+    if (!law.text) return `<p>${link}</p>`
+    return `<details class="tip" ${law.id?'open':''}><summary>${title}</summary><p>${escape(law.text)}</p>${link}</details>`
   }
   function extractFacts(story) {
     const sentences = story.split(/(?<=[.!?।])\s*|\n+/u).filter(Boolean)
@@ -170,10 +170,10 @@ export default function({parentElement, data, setTriggerValue}) {
       `<button class="sample" data-action="sample" data-key="${key}">${s.title} ${icon('arrow',15)}</button>`).join('')
     const textField = (key,title,hint,rows=2) => `<label class="field">${title}
       <textarea data-field="${key}" rows="${rows}" maxlength="700" placeholder="${hint}">${escape(draft[key]||'')}</textarea></label>`
-    const sourceChoices = Object.fromEntries(state.matches.map(key=>[key,`${passages[key].citation} · ${topics[key]}`]))
-    sourceChoices.own = 'Other topic · Use my own source'
-    const ready = state.matches.length>0
-    const selected = passages[draft.source]
+    const sourceChoices = Object.fromEntries(state.matches.map(law=>[law.id,law.citation]))
+    sourceChoices.none = 'Continue without a citation'
+    const ready = !!state.lookup
+    const selected = state.matches.find(law=>law.id===draft.source)
     return `<div class="inside sim builder"><div class="kicker">Case simulator</div>
       <h1>Build your own case</h1>
       <div class="builderActions">
@@ -184,7 +184,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <section class="controls">
         <form id="narrative">
           <label for="story">What happened?</label>
-          <p>Describe the events, evidence and disputed facts in English or বাংলা. Use fictional names and omit identifying details.</p>
+          <p>Describe the events, evidence and disputed facts in English or বাংলা. The app looks for Bangladesh laws using search terms from your account. Use fictional names and omit identifying details.</p>
           <textarea id="story" data-field="story" maxlength="2000" required rows="8" placeholder="ঘটনাটি নিজের ভাষায় লিখুন…&#10;&#10;For example, a student journalist was stopped after taking photos. A shopkeeper saw the incident.">${escape(draft.story)}</textarea>
           <button type="submit" class="primary" ${state.pending?'disabled':''}>${ready?'Refresh suggestions':'Build case'} ${icon('arrow')}</button>
         </form>
@@ -198,11 +198,10 @@ export default function({parentElement, data, setTriggerValue}) {
           <p>Review the suggested source and the sentences picked out by keyword. Fill any gaps before you begin.</p>
           <label class="field">Source for this exercise
             <select id="matchSource">${options(sourceChoices,draft.source)}</select></label>
-          ${selected?`<details class="tip"><summary>Read ${escape(selected.citation)}</summary><p>${escape(selected.text)}</p>
-            <a href="${escape(selected.source_url)}" target="_blank" rel="noopener noreferrer">Official source ${icon('ext',15)}</a></details>
-            <small>Ranked by similarity within four Bangladesh excerpts. Choose your own source if these do not fit.</small>`:
-            `<label class="field">Source or rule to check<input data-field="citation" required maxlength="150" value="${escape(draft.citation||'')}" placeholder="Name the source for this exercise"></label>
-            <small>Use your own reference with manual decisions and the fixed checklist. The trained agent covers Bangladesh expression and detention only.</small>`}
+          ${state.lookup==='unavailable'?'<p role="status">The Ministry search could not respond. You can retry or prepare the case with the sources available.</p>':''}
+          ${selected?`${lawPreview(selected)}<small>These are candidate sources. Review the official text and choose the one that best fits the issue. ${selected.id.startsWith('law-')?'This source uses the fixed checklist for comparison.':''}</small>`:
+            `<p>${state.matches.length?'No source selected.':'No close match found in the available sources.'} You can still prepare evidence and submit a case file for review.</p>`}
+          <p><a href="https://bdlaws.minlaw.gov.bd/laws-of-bangladesh.html" target="_blank" rel="noopener noreferrer">Laws of Bangladesh index ${icon('ext',15)}</a></p>
           ${textField('issue','Question or goal','What should the panel examine?',1)}
           ${textField('timeline','Timeline','What happened first? What followed?')}
           <p>Enter what each lead could reveal. A blank witness or record field makes that evidence unavailable. Leave the objection empty if there is none.</p>
@@ -228,39 +227,38 @@ export default function({parentElement, data, setTriggerValue}) {
     state.error = null
     state.pending = crypto.randomUUID()
     state.matches = []
+    state.lookup = null
     render()
     setTriggerValue('request',{kind:'match',story:draft.story.trim(),id:state.pending})
   }
 
-  function loadMatches(matches) {
+  function loadMatches(matches, lookup) {
     const draft = state.draft
     const extracted = extractFacts(draft.story)
     for (const [key,value] of Object.entries(extracted)) {
       if (!state.edited[key]) draft[key] = value
     }
     state.matches = matches
-    const inScope = /arrest|speech|detain|detention|press\b|custody|censor|publica|journalist|protest|expression|lawyer|police|গ্রে[ফপ]তার|আটক|প্রকাশ|বাক্|মতপ্রকাশ|কারা|স্বাধীনতা|সাংবাদিক|পুলিশ|হেফাজত|আইনজীবী|বন্দি|বন্দী/i.test(draft.story)
-    if (!state.edited.source) draft.source = inScope ? matches[0] : 'own'
+    state.lookup = lookup
+    if (!state.edited.source || !matches.some(law=>law.id===draft.source)) {
+      draft.source = matches[0]?.id || 'none'
+    }
   }
 
   function startCustom() {
     const draft = state.draft
-    const own = draft.source==='own'
-    if (own && !draft.citation?.trim()) {
-      const field = $('[data-field="citation"]')
-      field.setCustomValidity('Name a source to check.')
-      return field.reportValidity()
-    }
+    const law = state.matches.find(candidate=>candidate.id===draft.source)
     const text = key=>escape(draft[key]?.trim()||'')
     const issue = text('issue') || 'Which facts support the account, and what still needs checking?'
     const file = {
-      source:draft.source, story:text('story'), issue, objection:text('objection'), context:[],
+      source:law?.id || 'none', law, story:text('story'), issue, objection:text('objection'), context:[],
       timeline:text('timeline') || 'Sequence reviewed from the account. Exact times still need confirmation.',
       witness:text('witness'), record:text('record'),
       reply:text('reply') || 'Compare the opposing account with the collected evidence and request clarification of the discrepancy.',
-      gap:'Which parts of this account can be independently confirmed?', request:'Request a review of the facts and supporting material.',
+      gap:law?.guide ? escape(law.guide) : 'Which parts of this account can be independently confirmed?',
+      request:'Request a review of the facts and supporting material.',
       decision:'The panel accepts the request for further review and asks for independent verification of the submitted material.',
-      reference:own?text('citation'):passages[draft.source].citation
+      reference:law ? escape(law.citation) : 'No citation selected'
     }
     Object.assign(state,{file,profile:'custom',page:'sim',witness:!!file.witness,record:!!file.record,
       moves:[],policy:'manual',run:null,budget:6})
@@ -291,7 +289,8 @@ export default function({parentElement, data, setTriggerValue}) {
       .map(([name,[title,hint]])=>{
         const cost = state.run.costs[name]
         const locked = !run.available.includes(name)
-        const reason = cost>remaining ? 'Insufficient budget.' : reasons[name]
+        const reason = cost>remaining ? 'Insufficient budget.' : file.source==='none' &&
+          (name==='verify_provision' || name==='address_objection') ? 'A source is needed for this step.' : reasons[name]
         const unavailable = (name==='interview_witness' && !state.witness) || (name==='obtain_record' && !state.record)
         return `<button class="choice" data-action="move" data-key="${name}" ${locked?'disabled':''}>
           <span class="row">${title}<span class="cost">${cost} ${cost===1?'unit':'units'}</span></span>
@@ -322,7 +321,7 @@ export default function({parentElement, data, setTriggerValue}) {
         ? 'The panel postpones its decision and invites a response to the objection.'
         : file.decision
     const missing = [
-      !run.source_verified && 'Choose “Check source” to include the reference in your argument.',
+      !run.source_verified && (file.source==='none' ? 'Find a suitable source before resubmitting.' : 'Choose “Check source” to include the reference in your argument.'),
       !evidence && 'Obtain a witness statement or a record.',
       objection && 'Answer the objection using the citation and the evidence.'
     ].filter(Boolean)
@@ -394,7 +393,9 @@ export default function({parentElement, data, setTriggerValue}) {
           <button class="primary jump" data-action="jump">Go to decisions ${icon('arrow')}</button>
           <button class="reset" data-action="reset">Reset scenario</button>
           <hr><h3>Source material</h3>
-          ${file.source==='own'?`<p>User-provided reference · ${file.reference}</p><small>The simulator records your choice to cite this source. It cannot verify the source or decide whether it applies.</small>`:[file.source,...file.context].map(id=>`<details class="tip"><summary>${passages[id].citation}</summary><p>${escape(passages[id].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[id].source_url)}">Official source ${icon('ext',15)}</a></details>`).join('')}
+          ${file.law ? lawPreview(file.law) : file.source==='none' ? '<p>No source is attached. You can edit the case and run the lookup again.</p>' :
+          file.source==='own' ? `<p>User-provided reference · ${file.reference}</p>` :
+          [file.source,...file.context].map(id=>lawPreview(passages[id])).join('')}
           ${file.contextNote?`<small>${file.contextNote}</small>`:''}
         </section>
         <section class="trace" tabindex="-1">
@@ -411,7 +412,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
         <h2>About ReCoDE</h2><p>Search 27 selected English excerpts on expression and detention in five jurisdictions using Bangla or English. Results rank by semantic similarity and can include unrelated provisions. Check the linked sources for context and updates.</p>
         <p>In the original evaluation, multilingual E5 and the contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Live search also boosts wording matches for selected terms in English and Bangla. Switch models in the results to compare them.</p>
-        <p>Choose your actions in the Bangladesh simulator or follow a Double DQN trained on fictional cases. You can compare both approaches with a fixed checklist. A scripted panel reviews the evidence, citation and objection response for the exercise. It does not predict court outcomes.</p>
+        <p>Build a case in Bangla or English and find candidate legislation through the Ministry’s public search. Prepare your evidence and cite a source within a time budget, then compare your choices with the fixed checklist. The trained agent is available for the original constitutional topics. Panel decisions follow a fictional scoring rubric.</p>
         <p>This pilot is for education. For advice about a real case, consult a qualified lawyer.</p>
         <a target="_blank" rel="noopener noreferrer" href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence">View project code ${icon('ext',16)}</a>
       </dialog>`
@@ -447,9 +448,9 @@ export default function({parentElement, data, setTriggerValue}) {
       if (field==='witness' || field==='record') {
         $('#evidenceNote').hidden = !!(state.draft.witness?.trim() || state.draft.record?.trim())
       }
-      if (field==='story' && (state.pending || state.matches.length || state.error)) {
+      if (field==='story' && (state.pending || state.lookup || state.error)) {
         const cursor = e.target.selectionStart
-        Object.assign(state,{matches:[],pending:null,error:null})
+        Object.assign(state,{matches:[],lookup:null,pending:null,error:null})
         render()
         $('#story').focus()
         $('#story').setSelectionRange(cursor,cursor)
@@ -507,7 +508,7 @@ export default function({parentElement, data, setTriggerValue}) {
         $('#story').scrollIntoView({block:'center'})
         return
       case 'new':
-        Object.assign(state,{page:'builder',matches:[],draft:{story:''},edited:{},pending:null,error:null})
+        Object.assign(state,{page:'builder',matches:[],lookup:null,draft:{story:''},edited:{},pending:null,error:null})
         break
       case 'sample':
         Object.assign(state,{profile:key,page:'sim',policy:'manual',budget:6,witness:true,record:true,
@@ -551,9 +552,9 @@ export default function({parentElement, data, setTriggerValue}) {
     state.pending = null
     state.error = data.answer.error
     if (data.answer.kind==='match') {
-      if (data.answer.matches) loadMatches(data.answer.matches)
+      if (data.answer.matches) loadMatches(data.answer.matches,data.answer.lookup)
       render()
-      if (state.matches.length) $('#review').scrollIntoView({block:'start'})
+      if (state.lookup) $('#review').scrollIntoView({block:'start'})
       return
     }
     if (data.answer.kind==='simulation') state.run = data.answer.run

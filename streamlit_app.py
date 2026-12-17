@@ -1,6 +1,9 @@
 import logging
+import re
+
 import streamlit as st
 
+from bangladesh_laws import find_laws
 from inference import PASSAGES, ROOT, search, simulate
 
 
@@ -31,7 +34,26 @@ def handle_request():
             story = request["story"].strip()
             if not 1 <= len(story) <= 2000:
                 raise ValueError("Invalid narrative")
-            answer["matches"] = [key for key in search(story) if PASSAGES[key]["country_code"] == "BD"]
+            laws, status = find_laws(story)
+            expression = re.search(r"freedom of speech|freedom of expression|censor|বাক্?স্বাধীনতা|মত\s*প্রকাশ", story, re.I)
+            detention = re.search(r"\barrest\w*\b|\bdetention\b|\bdetained\b|গ্রে[ফপ]তার|আটক|হেফাজত", story, re.I)
+            topics = set()
+            if expression:
+                topics.add("freedom_of_expression")
+            if detention:
+                topics.add(PASSAGES["bd-33-1-2"]["topic"])
+            if topics:
+                try:
+                    ranked = search(story)
+                except Exception:
+                    logging.exception("Constitutional matching failed")
+                    ranked = PASSAGES
+                constitution = [
+                    {**PASSAGES[key], "id": key} for key in ranked
+                    if PASSAGES[key]["country_code"] == "BD" and PASSAGES[key]["topic"] in topics
+                ]
+                laws = constitution + laws
+            answer.update(matches=laws, lookup=status)
         elif request["kind"] == "simulation":
             budget = int(request["budget"])
             if budget not in range(2, 10):

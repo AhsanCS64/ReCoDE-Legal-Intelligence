@@ -1,6 +1,7 @@
 """CPU inference for the ReCoDE constitutional pilot."""
 import json
 import os
+import re
 from pathlib import Path
 
 import streamlit as st
@@ -97,7 +98,8 @@ def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, o
         ACTIONS, COSTS, PROFILES, CaseProfile, PreparationCase, fixed_action, strategy_action, strategy_episode,
     )
 
-    if profile_id == "custom" and source_id == "own":
+    if profile_id == "custom" and (source_id in {"own", "none"} or
+                                    re.fullmatch(r"law-\d+(?:-\d+)?", source_id or "")):
         profile = CaseProfile("custom", "interactive", "general", source_id, (budget, budget),
                               float(witness), float(record), float(objection))
     elif profile_id == "custom":
@@ -110,7 +112,8 @@ def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, o
     else:
         profile = next(p for p in PROFILES if p.profile_id == profile_id)
     model = strategy() if profile.topic != "general" else None
-    options = dict(budget_override=budget, witness_override=witness, record_override=record)
+    options = dict(budget_override=budget, witness_override=witness, record_override=record,
+                   source_available=profile.source_id != "none")
     if not isinstance(moves, (tuple, list)) or len(moves) > len(ACTIONS):
         raise ValueError("Invalid action history")
 

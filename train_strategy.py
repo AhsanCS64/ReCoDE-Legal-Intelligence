@@ -46,12 +46,14 @@ FEATURES = ("budget_fraction", "detention_topic", "witness_lead", "record_lead",
 
 
 class PreparationCase:
-    def __init__(self, profile, seed, *, witness_override=None, record_override=None, budget_override=None):
+    def __init__(self, profile, seed, *, witness_override=None, record_override=None, budget_override=None,
+                 source_available=True):
         self.profile = profile
         self.seed = seed
         rng = np.random.default_rng(seed)
         sampled = int(rng.integers(profile.budget_bounds[0], profile.budget_bounds[1] + 1))
         self.initial_budget = sampled if budget_override is None else budget_override
+        self.source_available = source_available
         self.budget = self.initial_budget
         self.witness_lead = float(np.clip(profile.witness_odds + rng.uniform(-.23, .23), .02, .98))
         self.record_lead = float(np.clip(profile.record_odds + rng.uniform(-.23, .23), .02, .98))
@@ -77,6 +79,7 @@ class PreparationCase:
     def valid(self):
         mask = np.asarray([self.budget >= cost for cost in COSTS])
         mask[:-1] &= ~self.flags
+        mask[SOURCE] &= self.source_available
         mask[RECORD] &= self.flags[TIMELINE]
         has_evidence = self.witness_found or self.record_found
         mask[OBJECTION] &= self.objection and self.flags[SOURCE] and has_evidence
