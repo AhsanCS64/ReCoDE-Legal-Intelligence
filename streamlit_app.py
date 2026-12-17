@@ -32,8 +32,7 @@ def handle_request():
                 raise ValueError("Invalid query")
             ranked, fallback, boosts = ranked_search(query, request.get("adapted") is True)
             answer.update(ranked=ranked, fallback=fallback)
-            if request.get("country") in ("", "BD", None):
-                answer["explanation"] = explain(query, ranked, boosts, request.get("ai") is True)
+            answer["explanation"] = explain(query, ranked, boosts, request.get("country") or "BD")
         elif request["kind"] == "match":
             story = request["story"].strip()
             if not 1 <= len(story) <= 2000:

@@ -98,7 +98,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <input aria-label="Legal question" id="query" maxlength="500" required autocomplete="off" placeholder="Ask a question in English or বাংলা" value="${escape(state.query)}">
       ${state.query?`<button type="button" aria-label="Clear search" data-action="clear">${icon('close')}</button>`:''}
       <button class="primary" type="submit" ${state.pending?'disabled':''}>${icon('search',19)} Search</button>
-    </form>`
+    </form>${data.hasAI?'<small class="search-info">Search sends your question and matching passages to Google Gemini for an answer.</small>':''}`
   }
   function landing() {
     return `<section class="hero">
@@ -120,41 +120,42 @@ export default function({parentElement, data, setTriggerValue}) {
   }
   function message() {
     if (state.error) return `<div class="notice" role="alert">${escape(state.error)} <button data-action="retry">Try again</button></div>`
-    if (state.pending) return `<div class="notice" role="status"><span class="spinner"></span> ${state.page==='sim'?'Running the preparation policy…':'Finding relevant provisions…'} The first request may take a minute while the model loads.</div>`
+    if (state.pending) return `<div class="notice" role="status"><span class="spinner"></span> ${state.page==='sim'?'Running the preparation policy…':'Finding relevant articles and preparing your answer…'}</div>`
     return ''
   }
   function explanation() {
     const answer = state.explanation
-    if (state.pending || state.error || state.browse || (state.country && state.country!=='BD')) return ''
+    if (state.pending || state.error || state.browse) return ''
     const links = (answer?.sources || []).map(key=>{
       const p = catalog[key]
       return `<a href="${escape(p.source_url)}" target="_blank" rel="noopener noreferrer">${escape(p.citation)} ${icon('ext',14)}</a>`
     })
     return `<section class="answer" aria-live="polite">
-      <div class="kicker">Bangladesh · ${escape(answer?.mode || 'Constitution')}</div>
+      <div class="kicker">${countries[state.country || 'BD']} · ${escape(answer?.mode || 'Constitution')}</div>
       <p>${escape(answer?.body || 'No matching provision found. Check the article number or try different words.')}</p>
       <div class="references">${links.join('')}</div>
       ${answer?.unavailable?'<small>Gemini is unavailable. Showing local results.</small>':''}
-      ${data.hasAI && answer && answer.mode!=='Gemini' ? '<button class="more" data-action="askAI">Ask Gemini using these sources</button><small>Sends your question and selected constitutional text to Google.</small>':''}
     </section>`
   }
   function results() {
     let ids = state.ranked || Object.keys(catalog)
     if (state.country) ids = ids.filter(k=>catalog[k].country_code===state.country)
     if (state.ranked) {
+      const cited = state.explanation?.sources || []
+      ids = [...new Set([...cited, ...ids])]
       if (state.country) ids = ids.slice(0,12)
       else {
         const seen = new Set()
         ids = ids.filter(k=>{
           const code = catalog[k].country_code
-          if (seen.has(code)) return false
+          if (seen.has(code) && !cited.includes(k)) return false
           seen.add(code)
           return true
         })
       }
     }
     return `<div class="inside"><button class="back" data-action="home">← Back to search</button>
-      ${form()}${explanation()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Closest provisions':'Top match per jurisdiction'}</h2>
+      ${form()}${explanation()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Relevant articles':'Relevant provisions'}</h2>
       <label class="model">${icon('tune',16)}<select aria-label="Search model" id="encoder">${options({base:'Multilingual E5',adapted:'Contrastive E5'},state.adapted?'adapted':'base')}</select>${icon('down',15)}</label></div>
       ${!state.browse && !state.pending && state.fallback ? '<p class="hint">The semantic model is unavailable. Showing local keyword matches.</p>':''}
       ${state.country!=='BD'?'<p class="hint">Outside Bangladesh, the collection covers selected speech and detention provisions.</p>':''}
@@ -435,13 +436,13 @@ export default function({parentElement, data, setTriggerValue}) {
         <a target="_blank" rel="noopener noreferrer" href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence">View project code ${icon('ext',16)}</a>
       </dialog>`
   }
-  function request(ai=false) {
+  function request() {
     state.error = null
     state.pending = crypto.randomUUID()
     const payload = state.page==='sim'
       ? {kind:'simulation', profile:state.profile, budget:state.budget, witness:state.witness,
          record:state.record, moves:state.moves, source:state.file?.source, objection:!!state.file?.objection}
-      : {kind:'search', query:state.query, adapted:state.adapted, country:state.country, ai}
+      : {kind:'search', query:state.query, adapted:state.adapted, country:state.country}
     render()
     setTriggerValue('request', {id:state.pending,...payload})
   }
@@ -512,7 +513,6 @@ export default function({parentElement, data, setTriggerValue}) {
       case 'about': return $('dialog').showModal()
       case 'dismiss': return $('dialog').close()
       case 'example': return submit(examples[key])
-      case 'askAI': return request(true)
       case 'clear': case 'home':
         Object.assign(state,{country:'BD',query:'',browse:false,ranked:null,limit:5,explanation:null})
         // Fall through to restore the search view.

@@ -85,7 +85,7 @@ h3 {font-size:26px;letter-spacing:-.5px;margin-top:15px}
 .answer {margin-top:26px;padding:clamp(20px,3vw,34px);border-radius:16px;background:#edf3ea;border:1px solid #d1dfcd}
 .answer p {margin:14px 0;color:var(--ink);font-size:clamp(17px,1.55vw,20px);line-height:1.65;max-width:84ch;white-space:pre-line}
 .answer .references {display:flex;flex-wrap:wrap;gap:10px 20px;font-size:15px}
-.answer .more {margin:18px 0 6px;background:white}
+.search-info {display:block;margin:10px 4px 0;font-size:13px}
 .answer small {display:block;margin-top:6px}
 article details {margin:16px 0;color:var(--green)}
 .spinner {width:20px;height:20px;border-radius:50%;border:2px solid #ccd8cf;border-top-color:var(--green);animation:spin .8s linear infinite}
