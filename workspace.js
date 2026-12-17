@@ -182,7 +182,7 @@ export default function({parentElement, data, setTriggerValue}) {
       timeline:find(/\b(?:\d{1,2}[:.]\d{2}|yesterday|today|hours?|days?|morning|evening|later|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|[০-৯]|সকাল|বিকেল|রাত|ঘণ্টা|দিন পর|গতকাল/i),
       witness:find(/witness|saw |heard |testif|observed |eyewitness|সাক্ষী|দেখে|শুনে|প্রত্যক্ষ/i,/no (?:eye)?witness|unavailable|সাক্ষী নেই|দেখেনি/i),
       record:find(/footage|\bvideo|document|notice|register|receipt|record|logbook|email|message|photograph|cctv|ছবি|ভিডিও|নোটিশ|নথি|রেকর্ড|দলিল|ফুটেজ|বার্তা|সিসিটিভি/i,/no (?:\w+ )?(?:record|footage|video|document)|missing|unavailable|নেই|পাওয়া যায়নি/i),
-      objection:find(/object(?:s|ed|ion)?\b|den(?:y|ies|ied)\b|claimed|argue|allege|আপত্তি|অস্বীকার|দাবি|যুক্তি/i),
+      objection:find(/object(?:s|ed|ion)?\b|den(?:y|ies|ied)\b|claims?|argue|allege|(?:landlord|employer|seller|authority|police|other side)[^.!?।]{0,90}\b(?:says|said)\b|আপত্তি|অস্বীকার|দাবি|যুক্তি/i),
       issue:find(/[?？]/),
     }
   }

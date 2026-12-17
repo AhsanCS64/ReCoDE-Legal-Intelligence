@@ -67,7 +67,9 @@ def handle_request():
             if laws:
                 laws[0] = enrich_source(laws[0])
             scenario = build_case(story, laws)
-            st.session_state.case_sources = laws
+            known = st.session_state.get("case_sources", {})
+            updated = {**known, **{law["id"]: law for law in laws}}
+            st.session_state.case_sources = dict(list(updated.items())[-80:])
             answer.update(matches=laws, lookup=status, scenario=scenario)
         elif request["kind"] == "simulation":
             budget = int(request["budget"])
@@ -82,8 +84,8 @@ def handle_request():
                 fields = {"story": 2000, **dict.fromkeys(FIELDS, 700)}
                 case = {key: supplied[key][:limit] for key, limit in fields.items()
                         if isinstance(supplied.get(key), str)}
-                law = next((law for law in st.session_state.get("case_sources", [])
-                            if law["id"] == request.get("source")), None)
+                known = st.session_state.get("case_sources", {})
+                law = known.get(request.get("source")) if isinstance(known, dict) else None
                 answer["outcome"] = judge_case(case, [enrich_source(law)] if law else [], run)
     except Exception:
         logging.exception("ReCoDE inference failed")

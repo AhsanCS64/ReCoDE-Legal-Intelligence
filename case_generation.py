@@ -90,17 +90,24 @@ def build_case(story, laws):
         " Write a realistic hearing scenario from the facts provided. Return title, brief, assumptions, "
         "next_question, issue, timeline, witness, record, objection, reply as strings. Keep the brief faithful "
         "to the narrative and name the decision the player faces. Use assumptions only for clearly labeled "
-        "fictional setup details. Never invent testimony, documents, dates or admissions. Use empty strings "
-        "for evidence and objections not described. For reply, suggest how to test an existing objection. "
+        "neutral scene-setting, such as where in the exercise the player enters. Do not assume any legally "
+        "significant fact. Copy timeline, witness, record and objection as one exact consecutive excerpt each "
+        "from the user's account. An opposing party's factual claim counts as an objection. Use empty strings "
+        "for unmentioned evidence or objections. For reply, suggest how to test an existing objection. "
         "Return choices as an object with short case-specific preparation prompts keyed by "
         "check_timeline, interview_witness, obtain_record, verify_provision, address_objection and "
-        "corroborate_evidence. Describe what to investigate without revealing its result or inventing leads. "
+        "corroborate_evidence. Describe what to investigate without revealing its result, inventing leads, "
+        "or stating legal rules in the preparation prompts. "
         "Include source_id for the best candidate, or an empty string if none fit.",
         {"case": story, "sources": source_packet(laws)},
     )
     fields = text_fields(result, BRIEF_FIELDS + FIELDS)
     if not fields or not fields["brief"] or not fields["issue"]:
         return None
+    original = " ".join(story.split())
+    for key in ("timeline", "witness", "record", "objection"):
+        if " ".join(fields[key].split()) not in original:
+            fields[key] = ""
     source_id = result.get("source_id")
     choices = result.get("choices", {})
     return {**fields, "source_id": source_id if any(law["id"] == source_id for law in laws) else None,
@@ -124,7 +131,9 @@ def judge_case(case, laws, run):
         "change the simulated outcome), and sources (list of IDs actually relied on). A narrative allegation "
         "alone is not proof. Only use witness, record, timeline or reply as investigated if present in submitted. "
         "If evidence or applicable source text is missing, use a procedural disposition such as request more "
-        "information or reserve the ruling. Do not treat the practice score as a legal standard or predict a real court.",
+        "information or reserve the ruling. In next_steps identify what could clarify the dispute, without "
+        "guaranteeing what would follow or assuming misconduct or missing facts. Do not treat the practice "
+        "score as a legal standard or predict a real court.",
         {"submitted": submitted, "actions": moves, "source_checked": run["source_verified"],
          "sources": source_packet(laws)},
     )
