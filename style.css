@@ -22,11 +22,11 @@ nav button,.about {white-space:nowrap;font-size:15px;font-weight:500;color:var(-
 nav .active {color:var(--green);border-bottom-color:var(--green);font-weight:600}
 .about {padding:0 8px}
 .hero {position:relative;display:flex;align-items:center;min-height:clamp(335px,30vw,413px);padding:48px 0 37px}
-.court {position:absolute;right:-6%;bottom:1%;width:62%;mix-blend-mode:multiply;mask-image:linear-gradient(90deg,transparent,#000 22%,#000 90%,transparent),linear-gradient(0deg,transparent,#000 12%,#000 96%,transparent);mask-composite:intersect}
+.court {position:absolute;right:-6%;bottom:4%;width:56%;mask-image:linear-gradient(90deg,transparent,#000 17%,#000 90%,transparent),linear-gradient(0deg,transparent,#000 12%,#000 96%,transparent);mask-composite:intersect}
 .intro {position:relative}
 .kicker {color:var(--green);font-size:11px;letter-spacing:2.4px;text-transform:uppercase;font-weight:700;display:flex;align-items:center;gap:11px}
 .kicker:before {content:'';width:26px;height:2px;background:#c22d30}
-h1 {font-size:clamp(54px,5.25vw,73px);letter-spacing:-.052em;line-height:1.025;margin:18px 0 19px}
+h1 {font-size:clamp(50px,4.95vw,69px);letter-spacing:-.052em;line-height:1.025;margin:18px 0 19px}
 em {color:var(--green);font-weight:normal}
 .intro p {font-size:clamp(16px,1.32vw,18px);line-height:1.65}
 .searchbar {position:relative;display:flex;align-items:center;padding:10px;gap:14px;background:#fff;border:1px solid #d0d6ca;box-shadow:0 6px 22px #313d2a0d,0 2px 4px #313d2a08;border-radius:16px}
@@ -116,18 +116,23 @@ dialog::backdrop {background:#071d1770;backdrop-filter:blur(4px)}
  .card {padding:14px}
  .card strong {font-size:19px}
  .cards {gap:10px}
- .court {width:58%;bottom:9%;right:-5%}
+ .court {width:55%;bottom:9%;right:-5%}
  .hero {min-height:310px}
- h1 {font-size:5.5vw}
+ h1 {font-size:5.1vw}
  .intro p {max-width:45vw}
  .wide {display:none}
  .split {grid-template-columns:1fr 1.3fr}
 }
+@media(max-width:930px){
+ .top {height:104px;align-items:flex-start;padding-top:13px}
+ nav {height:42px;bottom:0;gap:23px}
+ nav button {font-size:14px}
+}
 @media(max-width:760px){
  .wrap {width:90%}
  .top {height:104px;align-items:flex-start;padding-top:13px}
- nav {height:42px;bottom:0;gap:26px}
- .about {height:34px;padding:0}
+ nav {gap:18px}
+ .about {padding:0}
  .brand {font-size:25px}
  .hero {padding:28px 0 0;display:flex;flex-direction:column;align-items:start}
  .court {position:relative;order:2;width:min(100%,430px);right:auto;margin:12px auto 0}
@@ -151,4 +156,11 @@ dialog::backdrop {background:#071d1770;backdrop-filter:blur(4px)}
  .split {grid-template-columns:1fr;gap:0}
  .sim h1 {font-size:36px}
  footer {flex-wrap:wrap}
+}
+@media(max-width:440px){
+ nav {gap:14px}
+ nav button {gap:5px;font-size:13px}
+ nav svg {display:none}
+ .brand {font-size:22px}
+ .brand svg {width:26px}
 }

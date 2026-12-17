@@ -7,7 +7,10 @@ from inference import PASSAGES, ROOT, search, simulate
 st.set_page_config(page_title="ReCoDE · Legal Intelligence", page_icon="⚖️", layout="wide")
 st.html("""<style>
 [data-testid="stMainBlockContainer"]{max-width:none!important;padding:0!important}
-[data-testid="stHeader"]{background:transparent;height:0}
+[data-testid="stHeader"]{background:transparent;height:0;pointer-events:none}
+[data-testid="stHeader"] :is(button,a,[role="button"]){pointer-events:auto}
+[data-testid="stToolbar"]{pointer-events:none}
+[data-testid="stMainBlockContainer"] [data-stale="true"]{opacity:1}
 [data-testid="stElementContainer"]:has([data-testid="stHtml"]){display:none}
 [data-testid="stMainBlockContainer"] > div {gap:0}
 </style>""")

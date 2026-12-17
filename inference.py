@@ -61,7 +61,22 @@ def search(query, adapted=False):
             embedding = adapter(embedding)
         matrix = vectors["e5_contrastive" if adapted else "e5_frozen"]
         scores = (matrix @ embedding[0]).tolist()
-    return sorted(ids, key=lambda key: (-scores[ids.index(key)], key))
+    # Bridge common bilingual vocabulary and the wording of the English sources.
+    terms = (
+        (("আইনজীবী", "উকিল", "lawyer", "attorney", "counsel"), ("legal practitioner", "assistance of counsel")),
+        (("ম্যাজিস্ট্রেট", "magistrate"), ("magistrate",)),
+        (("বাকস্বাধীনতা", "বাক্‌স্বাধীনতা", "মত প্রকাশ", "মতপ্রকাশ", "freedom of speech"),
+         ("freedom of speech", "freedom of expression", "freedom of thought")),
+    )
+    query = query.casefold()
+    for aliases, source_terms in terms:
+        if any(alias in query for alias in aliases):
+            for index, key in enumerate(ids):
+                passage = PASSAGES[key]
+                text = (passage["title"] + " " + passage["text"]).casefold()
+                if any(term in text for term in source_terms):
+                    scores[index] += 0.05
+    return [key for _, key in sorted(zip(scores, ids), key=lambda item: (-item[0], item[1]))]
 
 
 @st.cache_resource(show_spinner=False)

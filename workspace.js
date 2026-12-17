@@ -38,8 +38,8 @@ export default function({parentElement, data, setTriggerValue}) {
   const header = () => `<header><div class="wrap top">
     <button class="brand" data-action="home">${icon('scales',33)}ReCoDE</button>
     <nav><button class="${state.page==='search'?'active':''}" data-action="research">${icon('search')}Legal search</button>
-    <button class="${state.page==='sim'?'active':''}" data-action="sim">${icon('case')}Case simulator</button></nav>
-    <button class="about" data-action="about">${icon('info',17)}About</button>
+    <button class="${state.page==='sim'?'active':''}" data-action="sim">${icon('case')}Case simulator</button>
+    <button class="about" data-action="about">${icon('info',17)}About</button></nav>
   </div></header>`
   function form() {
     return `<form class="searchbar">
@@ -128,7 +128,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <footer class="wrap">ReCoDE · Educational research only <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
         <h2>About ReCoDE</h2><p>Search 27 selected English excerpts on expression and detention in five jurisdictions using Bangla or English. Results rank by semantic similarity and can include unrelated provisions. Check the linked sources for context and updates.</p>
-        <p>Multilingual E5 and the trained contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Switch models in the results to compare them.</p>
+        <p>In the original evaluation, multilingual E5 and the contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Live search also boosts wording matches for selected terms in English and Bangla. Switch models in the results to compare them.</p>
         <p>The Bangladesh simulator uses a Double DQN trained on fictional preparation scenarios. Each action spends time or gathers evidence. The same case seed lets you compare strategies under matching conditions.</p>
         <p>This pilot is for education. For advice about a real case, consult a qualified lawyer.</p>
         <a target="_blank" rel="noopener noreferrer" href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence">View project code ${icon('ext',16)}</a>
@@ -187,6 +187,7 @@ export default function({parentElement, data, setTriggerValue}) {
       case 'example': return submit(examples[key])
       case 'clear': case 'home':
         Object.assign(state,{country:'',query:'',browse:false,ranked:null,limit:5})
+        // Fall through to restore the search view.
       case 'research':
         Object.assign(state,{page:'search',pending:null,error:null})
         if (state.query && !state.ranked) return request()
@@ -194,6 +195,7 @@ export default function({parentElement, data, setTriggerValue}) {
       case 'browse': Object.assign(state,{browse:true,country:key||'',limit:5}); break
       case 'more': state.limit+=5; break
       case 'reset': Object.assign(state,{profile:'detention-stop',budget:6,witness:true,record:true})
+        // Fall through to rerun the default case.
       case 'sim':
         Object.assign(state,{page:'sim',policy:'agent',run:null})
         return request()
