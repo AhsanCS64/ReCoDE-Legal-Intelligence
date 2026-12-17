@@ -98,7 +98,7 @@ input[type=range] {width:100%;margin:16px 0;accent-color:var(--green)}
 .toggle input:before {content:'';display:block;width:16px;height:16px;border-radius:50%;background:white}
 .toggle input:checked {background:var(--green)}
 .toggle input:checked:before {transform:translateX(16px)}
-.switch,.metrics {display:flex;gap:5px;background:#eef2eb;border-radius:10px;padding:5px;margin:20px 0;font-size:14px}
+.switch,.metrics {display:flex;gap:5px;background:#eef2eb;border-radius:10px;padding:5px;margin:0 0 20px;font-size:14px}
 .switch button {flex:1;padding:9px 0;border-radius:7px}
 .selected {background:white;box-shadow:0 1px 4px #152b201f;font-weight:600}
 .metrics {background:none;justify-content:space-around;text-align:center}
@@ -107,7 +107,51 @@ ol {padding-left:23px}
 li {padding:10px 0 10px 5px;border-top:1px solid var(--line)}
 li b {text-transform:capitalize;font-weight:600}
 li small {float:right}
-.summary {margin:16px 0;background:#f2f1e8;padding:14px;border-radius:7px}
+.trace,.controls {min-width:0;scroll-margin-top:60px}
+.trace h3,.controls h3 {font-size:23px;margin:22px 0 9px}
+.objection,.discovery,.outcome {margin:18px 0;background:#eef3ec;padding:15px 18px;border-radius:10px}
+.objection {background:#f8f0e4;border-left:3px solid #ab733c}
+.objection p,.discovery p,.outcome p {margin:5px 0 0;line-height:1.55}
+.progress,.tip,.evidence,.finish {font-size:14px}
+.meter {display:flex;gap:4px;margin:8px 0 16px}
+.meter span {background:#e7ebe4;border-radius:4px;height:7px;flex:1}
+.meter .filled {background:var(--green)}
+.choices {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.choice {display:block;text-align:left;border-radius:11px;border:1px solid #bacfc4;padding:13px;background:#fff}
+.choice:hover:enabled {background:#f2f8f4;border-color:#43856b}
+.choice:disabled {background:#f6f6f2;border-color:#e7e6de;color:#747975;cursor:default}
+.choice .row {font-weight:600;font-size:15px;flex-wrap:wrap;gap:3px}
+.choice small {display:block;font-size:13px;margin-top:4px}
+.cost {font-size:12px;font-weight:500;white-space:nowrap}
+.finish {display:flex;gap:18px;align-items:center;margin:18px 0;flex-wrap:wrap}
+.finish .primary {font-size:15px;padding:12px 18px}
+.tip {padding:13px 0;border-top:1px solid var(--line)}
+.tip summary {font-weight:600;color:var(--green)}
+.tip p,.evidence p {margin:9px 0 0}
+.tip .row,.evidence .row {padding:6px 0;border-bottom:1px solid #ebece7;flex-wrap:wrap}
+.evidence,.log {margin-bottom:16px}
+.outcome h2 {margin:8px 0;font-size:26px}
+.argument {color:var(--ink);line-height:1.7;margin-bottom:10px}
+.scoretable {overflow-x:auto;margin:12px 0}
+.scoretable table {width:100%;border-collapse:collapse;font-size:14px}
+.scoretable th,.scoretable td {padding:9px 6px;text-align:right;border-bottom:1px solid var(--line)}
+.scoretable th:first-child {text-align:left}
+.scoretable .current {background:#eef3ec}
+.scoretable + small {display:block;margin:8px 0 18px}
+.jump {display:none}
+.log li b {text-transform:none}
+@media(max-width:1100px){
+ .choices {grid-template-columns:1fr}
+}
+@media(max-width:760px){
+ .jump {display:flex}
+ .switch button {font-size:13px;line-height:1.3}
+ .trace {padding:16px}
+ .scoretable table {font-size:12px}
+ .scoretable th,.scoretable td {padding:7px 3px}
+ .metrics {font-size:13px}
+ .metrics b {font-size:24px}
+}
 dialog {position:fixed;margin:auto;width:min(90vw,560px);color:var(--ink)}
 dialog::backdrop {background:#071d1770;backdrop-filter:blur(4px)}
 .dismiss {float:right}

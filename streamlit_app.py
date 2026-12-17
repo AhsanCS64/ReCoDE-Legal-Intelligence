@@ -32,7 +32,7 @@ def handle_request():
             if budget not in range(2, 10):
                 raise ValueError("Invalid budget")
             answer["run"] = simulate(request["profile"], budget, request["witness"] is True,
-                                     request["record"] is True)
+                                     request["record"] is True, request.get("moves", []))
     except Exception:
         logging.exception("ReCoDE inference failed")
         answer["error"] = "The model could not finish this request. Please try again."

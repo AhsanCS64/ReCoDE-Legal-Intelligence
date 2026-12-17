@@ -4,13 +4,61 @@ export default function({parentElement, data, setTriggerValue}) {
   const countries = {BD:'Bangladesh', IN:'India', PK:'Pakistan', US:'United States', UK:'United Kingdom'}
   const examples = ['What are my rights after arrest?', 'মত প্রকাশের স্বাধীনতা কী?', 'Preventive detention']
   const scenarios = {
-    'detention-stop': ['Arrest after a protest', 'A student is taken into custody after a peaceful march in Dhaka. The family needs to establish when the arrest occurred and whether the student could contact a lawyer.', 'bd-33-1-2'],
-    'speech-letter': ['A letter to the editor', 'A local paper receives an objection to a published letter about public spending. The editor needs to document the publication and investigate the alleged restriction.', 'bd-39'],
-    'preventive-grounds': ['A preventive detention order', 'A family disputes whether the grounds for a preventive detention order were communicated. Find supporting evidence and check the relevant safeguards.', 'bd-33-5-6']
+    'detention-stop': {
+      title:'Arrest after a protest', source:'bd-33-1-2', context:['bd-39','bd-33-3-4'],
+      story:'After a peaceful march in Dhaka, officers detain Rafi, a student who spoke at the rally. His family says he asked for a lawyer. Establish when custody began and what happened to his request.',
+      issue:'Did Rafi have an opportunity to consult a lawyer after arrest?',
+      timeline:'The march ended at 4 pm. Rafi’s family received a call from the station at 7 pm.',
+      witness:'A classmate saw officers take Rafi away at 4:15 pm and heard him ask to call his lawyer.',
+      record:'The custody log records arrival at 4:40 pm and a request for counsel at 5 pm. The response field is blank.',
+      objection:'The station says Rafi came voluntarily and could have called a lawyer later.',
+      reply:'Ask the station to account for the custody period and produce its call log. A request alone cannot establish whether access was granted.',
+      gap:'The time of any consultation and the legal basis for custody remain unclear.',
+      request:'Request a review of the custody timeline and access to counsel.',
+      decision:'The panel asks the station to preserve its custody and call logs and explain when Rafi was free to leave and how it handled his request for counsel.',
+      contextNote:'Article 39 gives the speech context. Check Article 33(3) for exceptions before applying the ordinary arrest safeguards.'
+    },
+    'speech-letter': {
+      title:'A letter to the editor', source:'bd-39', context:[],
+      story:'A Dhaka newspaper prints Mira’s letter questioning public spending. A local official orders the editor to withdraw it. Establish what was published and what justification the official offered.',
+      issue:'What grounds did the official give for restricting the letter?',
+      timeline:'The letter appeared on Monday. The editor received a withdrawal request on Tuesday.',
+      witness:'The editor recalls the official citing public order over the phone without identifying a law.',
+      record:'The signed withdrawal notice quotes the letter and cites public order. It names no statutory provision.',
+      objection:'The official argues that publication could disrupt public order.',
+      reply:'Ask for the legal authority and the facts linking the letter to the alleged disruption.',
+      gap:'The specific legal authority and evidence of a public order risk remain unclear.',
+      request:'Request the legal and factual basis for withdrawing the letter.',
+      decision:'The panel asks the official to produce the authority for the withdrawal order and explain what public order risk the letter posed.'
+    },
+    'preventive-grounds': {
+      title:'A preventive detention order', source:'bd-33-5-6', context:['bd-33-3-4'],
+      story:'Nadia receives a preventive detention order. Her family says the papers give no reasons. Establish what was delivered and whether she could challenge the order.',
+      issue:'What grounds and opportunity to respond did Nadia receive?',
+      timeline:'The order was served on 4 June. A family member requested the grounds on 6 June.',
+      witness:'Nadia’s sister saw the order handed over without a separate statement of grounds.',
+      record:'The delivery register lists the order only. It contains no later entry for a statement of grounds.',
+      objection:'The authority says disclosure of some facts would harm the public interest.',
+      reply:'Ask which facts were withheld and what grounds could still be communicated to allow a response.',
+      gap:'Any later communication of grounds and opportunity to make a representation remain unverified.',
+      request:'Request a review of how the grounds and the opportunity to respond were communicated.',
+      decision:'The panel requests a record of the grounds communicated to Nadia, the dates of delivery and the opportunity she had to respond.',
+      contextNote:'Check the separate provisions on preventive detention and review.'
+    }
   }
+  const actions = {
+    check_timeline:['Check timeline','Establish the sequence and unlock the record search.'],
+    interview_witness:['Interview witness','Seek a first-hand account.'],
+    obtain_record:['Obtain record','Look for documentary evidence.'],
+    verify_provision:['Verify provision','Check the constitutional citation for this issue.'],
+    address_objection:['Address objection','Respond using the verified provision and evidence.'],
+    corroborate_evidence:['Corroborate evidence','Check the evidence against the case file.'],
+    submit_argument:['Submit argument','Close preparation and review the case.']
+  }
+  const policies = {manual:'Your decisions',agent:'Trained agent',baseline:'Fixed checklist'}
   const state = root.workspace ??= {
     page:'search', country:'', query:'', ranked:null, browse:false, limit:5, adapted:false,
-    profile:'detention-stop', budget:6, witness:true, record:true, run:null, policy:'agent'
+    profile:'detention-stop', budget:6, witness:true, record:true, run:null, policy:'manual', moves:[]
   }
   const paths = {
     scales:'M12 3v17M7 21h10M3 7l9-2 9 2M5 7l-4 9h8L5 7Zm14 0-4 9h8l-4-9ZM1 16q4 5 8 0m6 0q4 5 8 0',
@@ -95,30 +143,134 @@ export default function({parentElement, data, setTriggerValue}) {
       ${ids.length>state.limit?'<button class="more" data-action="more">Show more provisions</button>':''}`}</div>`
   }
 
+  function investigation(run, file) {
+    const done = new Set(run.trace.map(step=>step.action))
+    const remaining = run.initial_budget-run.budget_spent
+    const evidence = run.witness_found || run.record_found
+    const reasons = {
+      obtain_record:'Check the timeline first.',
+      address_objection:'Verify the provision and collect evidence first.',
+      corroborate_evidence:'Collect a witness statement or record first.'
+    }
+    const facts = {
+      check_timeline:file.timeline,
+      interview_witness:run.witness_found ? file.witness : 'The witness could not be reached.',
+      obtain_record:run.record_found ? file.record : 'The requested record was unavailable.',
+      verify_provision:`${passages[file.source].citation} checked against the source excerpt.`,
+      address_objection:file.reply,
+      corroborate_evidence:'The collected evidence is consistent with the case file.',
+      submit_argument:'Preparation closed.'
+    }
+    const choices = Object.entries(actions).filter(([name])=>name!=='submit_argument' && !done.has(name))
+      .map(([name,[title,hint]])=>{
+        const cost = state.run.costs[name]
+        const locked = !run.available.includes(name)
+        const reason = cost>remaining ? 'Insufficient budget.' : reasons[name]
+        const unavailable = (name==='interview_witness' && !state.witness) || (name==='obtain_record' && !state.record)
+        return `<button class="choice" data-action="move" data-key="${name}" ${locked?'disabled':''}>
+          <span class="row">${title}<span class="cost">${cost} ${cost===1?'unit':'units'}</span></span>
+          <small>${locked?reason:unavailable?'Unavailable in this run. An attempt still costs time.':hint}</small></button>`
+      }).join('')
+    const last = run.trace.at(-1)
+    const suggest = run.suggestion
+    const progress = `<div class="row progress"><strong>${remaining} of ${run.initial_budget} units left</strong><span>${run.steps} ${run.steps===1?'step':'steps'} taken</span></div>
+      <div class="meter">${Array.from({length:run.initial_budget},(_,i)=>`<span class="${i<remaining?'filled':''}"></span>`).join('')}</div>`
+    const log = `<ol class="log">${run.trace.map(step=>`<li><b>${actions[step.action][0]}</b><small>${step.remaining_budget} left</small><p>${facts[step.action]}</p></li>`).join('')}</ol>`
+    if (state.policy==='manual' && !run.submitted) {
+      return `${progress}
+        ${last?`<div class="discovery" role="status"><b>${actions[last.action][0]}</b><p>${facts[last.action]}</p></div>`:''}
+        <h3>${run.available.length===1?'Ready to submit':'Choose your next action'}</h3>
+        <p class="hint">${run.available.length===1?'You have no further actions within budget. Submit or undo your last step.':'Each action uses part of your budget. Submit whenever you’re ready.'}</p>
+        ${run.available.length>1?`<div class="choices">${choices}</div>`:''}
+        <div class="finish"><button class="primary" data-action="move" data-key="submit_argument">Submit argument ${icon('arrow')}</button>
+          ${last?'<button data-action="undo">Undo last step</button>':''}</div>
+        <details class="tip"><summary>See the trained agent’s suggestion</summary><p>${actions[suggest][0]} · ${actions[suggest][1]}</p></details>
+        ${caseFile(run,file,done)}
+        ${last?`<details class="tip"><summary>Review your steps (${run.steps})</summary>${log}</details>`:''}`
+    }
+    const objection = run.objection_present && !run.objection_addressed
+    const status = !run.evidence_supported ? 'Submission returned' : objection ? 'Review adjourned' : 'Request granted'
+    const decision = !run.evidence_supported
+      ? 'The panel returns the file for more preparation before considering the request.'
+      : objection
+        ? 'The panel postpones its decision and invites a response to the objection.'
+        : file.decision
+    const missing = [
+      !run.source_verified && 'Verify the relevant provision.',
+      !evidence && 'Obtain a witness statement or a record.',
+      objection && 'Answer the objection using the citation and the evidence.'
+    ].filter(Boolean)
+    const scoreRows = [
+      ['Timeline',done.has('check_timeline'),0.6],['Witness',run.witness_found,2.2],
+      ['Record',run.record_found,3.4],['Provision',run.source_verified,2.1],
+      ['Supported argument',run.evidence_supported,1.8],['Objection addressed',run.objection_addressed,2.9],
+      ['Corroboration',done.has('corroborate_evidence'),1.3]
+    ]
+    const argument = [
+      run.source_verified ? `Under ${passages[file.source].citation}, we ${file.request[0].toLowerCase()+file.request.slice(1)}` : 'The submission has no verified constitutional citation.',
+      done.has('check_timeline') && file.timeline,
+      run.witness_found && file.witness,
+      run.record_found && file.record,
+      !evidence && 'No witness statement or documentary record was secured.',
+      run.objection_addressed && file.reply
+    ].filter(Boolean).join(' ')
+    const comparison = Object.entries(policies).filter(([key])=>key!=='manual'||state.run.manual.submitted)
+      .map(([key,label])=>{
+        const result = state.run[key]
+        return `<tr class="${key===state.policy?'current':''}"><th scope="row">${label}</th><td>${result.rubric_score.toFixed(1)}</td><td>${result.budget_spent}</td><td>${result.steps}</td><td>${(result.rubric_score-0.18*result.budget_spent).toFixed(2)}</td></tr>`
+      }).join('')
+    return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${status}</h2>
+      <p>${decision}</p>
+      <p>${missing.join(' ') || 'The submission links evidence to a verified provision and responds to the objection.'}</p></div>
+      <div class="metrics"><div>Rubric score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
+      <h3>Submitted argument</h3><p class="argument">${argument}</p>
+      <p class="hint"><b>Open question</b> · ${file.gap}</p>
+      ${state.policy==='manual'?'<div class="finish"><button class="primary" data-action="undo">Revise argument</button><button data-action="restart">Start over</button></div>':''}
+      <h3>Strategy comparison</h3>
+      <div class="scoretable"><table><thead><tr><th>Strategy</th><th>Score</th><th>Spent</th><th>Steps</th><th>Return</th></tr></thead><tbody>${comparison}</tbody></table></div>
+      <small>Return deducts 0.18 points per unit spent. Both policies use the same starting conditions.</small>
+      <details class="tip"><summary>Scoring breakdown</summary>${scoreRows.map(([name,earned,value])=>`<div class="row">${name}<span>${earned?value.toFixed(1):'0.0'} / ${value.toFixed(1)}</span></div>`).join('')}</details>
+      ${caseFile(run,file,done)}<h3>Action history</h3>${log}`
+  }
+
+  function caseFile(run,file,done) {
+    const items = [
+      ['Timeline',done.has('check_timeline')?'Established':'Unconfirmed'],
+      ['Witness',run.witness_found?'Statement obtained':state.witness?'Not interviewed':'Unavailable'],
+      ['Record',run.record_found?'Obtained':state.record?'Not collected':'Unavailable'],
+      [passages[file.source].citation,run.source_verified?'Verified':'Unchecked'],
+      ['Objection',run.objection_addressed?'Addressed':'Open']
+    ]
+    return `<div class="evidence"><h3>Case file</h3>
+      ${items.map(([name,value])=>`<div class="row">${name}<strong>${value}</strong></div>`).join('')}
+      <p>${file.gap}</p></div>`
+  }
+
   function simulation() {
-    const [title,story,sourceId] = scenarios[state.profile]
+    const file = scenarios[state.profile]
     const toggle = (id,label) => `<label class="toggle">${label}<input id="${id}" type="checkbox" ${state[id]?'checked':''}></label>`
     const run = state.run?.[state.policy]
-    const steps = run?.trace.map(step=>`<li><b>${step.action.replaceAll('_',' ')}</b>
-      <small>${step.remaining_budget} left</small><p>${escape(step.result.replace(sourceId,passages[sourceId].citation))}</p></li>`).join('')
     return `<div class="inside sim"><div class="kicker">Bangladesh · Fictional case</div>
       <h1>Case simulator</h1>
       <div class="split">
         <section class="controls"><label for="profile">Scenario</label>
-          <select id="profile">${options(Object.fromEntries(Object.entries(scenarios).map(([key,s])=>[key,s[0]])),state.profile)}</select>
-          <p>${story}</p><details><summary>${passages[sourceId].citation}</summary><p>${escape(passages[sourceId].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[sourceId].source_url)}">Official source ${icon('ext',15)}</a></details>
-          <hr><label class="row" for="budget">Preparation budget <output>${state.budget} units</output></label>
+          <select id="profile">${options(Object.fromEntries(Object.entries(scenarios).map(([key,s])=>[key,s.title])),state.profile)}</select>
+          <p>${file.story}</p><b>${file.issue}</b>
+          <div class="objection"><strong>Objection</strong><p>${file.objection}</p></div>
+          <label class="row" for="budget">Preparation budget <output>${state.budget} units</output></label>
           <input type="range" min="2" max="9" value="${state.budget}" id="budget">
           ${toggle('witness','Witness available')}${toggle('record','Record available')}
-          <button class="primary" data-action="run" ${state.pending?'disabled':''}>Run simulation ${icon('arrow')}</button>
+          <small>Changing the conditions starts a fresh case.</small>
+          <button class="primary jump" data-action="jump">Go to decisions ${icon('arrow')}</button>
           <button class="reset" data-action="reset">Reset scenario</button>
+          <hr><h3>Source material</h3>
+          ${[file.source,...file.context].map(id=>`<details class="tip"><summary>${passages[id].citation}</summary><p>${escape(passages[id].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[id].source_url)}">Official source ${icon('ext',15)}</a></details>`).join('')}
+          ${file.contextNote?`<small>${file.contextNote}</small>`:''}
         </section>
-        <section class="trace"><h2>Preparation strategy</h2>
-        ${message() || (run ? `<div class="switch">${['agent','baseline'].map(k=>`<button class="${state.policy===k?'selected':''}" data-action="policy" data-key="${k}">${k==='agent'?'Trained agent':'Fixed checklist'}</button>`).join('')}</div>
-          <div class="metrics"><div>Rubric score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
-          <ol>${steps}</ol><p class="summary">Evidence ${run.evidence_supported?'supports the cited provision':'is insufficient or the citation is missing'}. ${run.objection_present?(run.objection_addressed?'Objection addressed.':'Objection unresolved.'):'No objection raised.'}</p>` :
-          `<p>Run the trained agent and compare its decisions with a fixed checklist. Change one condition to see how the strategy adapts.</p>`)}
-        <small>Scores reflect a fictional preparation rubric. They do not predict legal outcomes.</small>
+        <section class="trace" tabindex="-1">
+          <div class="switch">${Object.entries(policies).map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
+          ${message() || (run?investigation(run,file):'')}
+          <small>The fictional panel uses three rules. Missing evidence or a missing citation returns the file. An unanswered objection postpones review. Otherwise the panel grants the request for information. The preparation score is separate from that decision.</small>
         </section>
       </div></div>`
   }
@@ -129,7 +281,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
         <h2>About ReCoDE</h2><p>Search 27 selected English excerpts on expression and detention in five jurisdictions using Bangla or English. Results rank by semantic similarity and can include unrelated provisions. Check the linked sources for context and updates.</p>
         <p>In the original evaluation, multilingual E5 and the contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Live search also boosts wording matches for selected terms in English and Bangla. Switch models in the results to compare them.</p>
-        <p>The Bangladesh simulator uses a Double DQN trained on fictional preparation scenarios. Each action spends time or gathers evidence. The same case seed lets you compare strategies under matching conditions.</p>
+        <p>Choose your actions in the Bangladesh simulator or follow a Double DQN trained on fictional cases. You can compare both approaches with a fixed checklist. A scripted panel reviews the evidence, citation and objection response for the exercise. It does not predict court outcomes.</p>
         <p>This pilot is for education. For advice about a real case, consult a qualified lawyer.</p>
         <a target="_blank" rel="noopener noreferrer" href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence">View project code ${icon('ext',16)}</a>
       </dialog>`
@@ -138,7 +290,8 @@ export default function({parentElement, data, setTriggerValue}) {
     state.error = null
     state.pending = crypto.randomUUID()
     const payload = state.page==='sim'
-      ? {kind:'simulation', profile:state.profile, budget:state.budget, witness:state.witness, record:state.record}
+      ? {kind:'simulation', profile:state.profile, budget:state.budget, witness:state.witness,
+         record:state.record, moves:state.moves}
       : {kind:'search', query:state.query, adapted:state.adapted}
     render()
     setTriggerValue('request', {id:state.pending,...payload})
@@ -168,13 +321,10 @@ export default function({parentElement, data, setTriggerValue}) {
     }
     if (['profile','budget','witness','record'].includes(id)) {
       state[id] = id==='budget'?Number(value):id==='profile'?value:checked
+      state.moves = []
       state.run = null
-      state.pending = null
-      state.error = null
-      const trace = $('.trace')
-      trace.innerHTML = '<h2>Preparation strategy</h2><p>Run the simulation to see the updated strategy.</p>'
-      $('.controls .primary').disabled = false
-      if (id==='profile') render()
+      request()
+      $('#'+id).focus({preventScroll:true})
     }
   }
   root.onclick = e => {
@@ -194,15 +344,29 @@ export default function({parentElement, data, setTriggerValue}) {
         break
       case 'browse': Object.assign(state,{browse:true,country:key||'',limit:5}); break
       case 'more': state.limit+=5; break
-      case 'reset': Object.assign(state,{profile:'detention-stop',budget:6,witness:true,record:true})
-        // Fall through to rerun the default case.
-      case 'sim':
-        Object.assign(state,{page:'sim',policy:'agent',run:null})
+      case 'reset':
+        Object.assign(state,{budget:6,witness:true,record:true,policy:'manual',moves:[],run:null})
         return request()
-      case 'run': case 'retry': return request()
+      case 'sim':
+        Object.assign(state,{page:'sim',error:null})
+        if (state.run && !state.pending && state.moves.length===state.run.manual.steps) break
+        return request()
+      case 'jump': return $('.trace').scrollIntoView({block:'start'})
+      case 'move':
+        if (state.pending || !state.run.manual.available.includes(key)) return
+        state.moves.push(key)
+        return request()
+      case 'undo':
+        state.moves.pop()
+        return request()
+      case 'restart':
+        state.moves = []
+        return request()
+      case 'retry': return request()
       case 'policy': state.policy=key; break
     }
     render()
+    if (action==='policy') $('.trace').scrollIntoView({block:'nearest'})
   }
   if (data.answer && state.pending===data.answer.id) {
     state.pending = null
@@ -210,5 +374,9 @@ export default function({parentElement, data, setTriggerValue}) {
     if (data.answer.kind==='simulation') state.run = data.answer.run
     else state.ranked = data.answer.ranked
     render()
+    if (state.page==='sim' && state.moves.length) {
+      const trace = $('.trace')
+      if (trace.getBoundingClientRect().top < 0) trace.scrollIntoView({block:'start'})
+    }
   } else if (!root.children.length) render()
 }
