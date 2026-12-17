@@ -106,13 +106,13 @@ export default function({parentElement, data, setTriggerValue}) {
       <img class="court" src="app/static/dhaka.png" alt="Illustration of the Supreme Court of Bangladesh in Dhaka">
       <div class="intro"><div class="kicker">Legal intelligence</div>
       <h1>Explore your<br><em>constitutional rights.</em></h1>
-      <p>Explore the Constitution of Bangladesh in English or বাংলা.<br class="wide"> Find an article or ask a question in your own words.</p></div>
+      <p>Explore constitutional texts across five jurisdictions in English or বাংলা.<br class="wide"> Find a provision or ask a question in your own words.</p></div>
       </section>${form()}
       <div class="examples"><span>Try asking</span>${examples.map((q,i)=>`<button data-action="example" data-key="${i}">${q}${icon('ext',13)}</button>`).join('')}</div>
       <section class="collection"><div class="section-title"><h2>Browse by jurisdiction</h2><button data-action="browse">View all provisions ${icon('arrow',16)}</button></div>
       <div class="cards">${Object.entries(countries).map(([code,country])=>`
         <button class="card" data-action="browse" data-key="${code}"><span class="row">${flag(code)}${icon('arrow')}</span>
-        <strong>${country}</strong><small>${code==='BD'?'Constitution & schedules':Object.values(catalog).filter(p=>p.country_code===code).length+' excerpts'}</small></button>`).join('')}</div></section>`
+        <strong>${country}</strong><small>${code==='UK'?'Key constitutional statutes':code==='US'?'Constitution & amendments':'Constitution & schedules'}</small></button>`).join('')}</div></section>`
   }
   function source(p) {
     return `<article><div class="meta">${flag(p.country_code)} ${escape(p.country)} <span>·</span> ${escape(p.citation)}</div>
@@ -163,7 +163,7 @@ export default function({parentElement, data, setTriggerValue}) {
       ${form()}${explanation()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Relevant articles':'Relevant provisions'}</h2>
       <label class="model">${icon('tune',16)}<select aria-label="Search model" id="encoder">${options({base:'Multilingual E5',adapted:'Contrastive E5'},state.adapted?'adapted':'base')}</select>${icon('down',15)}</label></div>
       ${!state.browse && !state.pending && state.fallback ? '<p class="hint">The semantic model is unavailable. Showing local keyword matches.</p>':''}
-      ${state.country!=='BD'?'<p class="hint">Outside Bangladesh, the collection covers selected speech and detention provisions.</p>':''}
+      ${!state.country || state.country==='UK'?'<p class="hint">U.K. coverage includes ten constitutional statutes. Contains public sector information licensed under the Open Government Licence v3.0.</p>':''}
       ${message() || `<div class="results">${ids.slice(0,state.limit).map(k=>source(catalog[k])).join('')}</div>
       ${!ids.length && state.country && state.country!=='BD'?'<p>No matching excerpts found.</p>':''}
       ${ids.length>state.limit?'<button class="more" data-action="more">Show more provisions</button>':''}`}</div>`
@@ -482,7 +482,7 @@ export default function({parentElement, data, setTriggerValue}) {
         </div>
       </section>
       <aside class="method-scope"><h2>What the evaluation covers</h2>
-        <p>These results describe a small pilot on expression and detention. The expanded Bangladesh Constitution index, generated explanations and custom case rulings were outside that benchmark. The strategy scores measure preparation in fictional cases.</p>
+        <p>These results describe a small pilot on expression and detention. The expanded constitutional collections, generated explanations and custom case rulings were outside that benchmark. The strategy scores measure preparation in fictional cases.</p>
         <div class="references"><a href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">View source code ${icon('ext',14)}</a><a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">View model files ${icon('ext',14)}</a></div>
       </aside>
     </div>`
@@ -493,7 +493,7 @@ export default function({parentElement, data, setTriggerValue}) {
     root.innerHTML = `${header()}<main class="wrap">${content}</main>
       <footer class="wrap">ReCoDE · Educational research only <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
-        <h2>About ReCoDE</h2><p>Search the preamble, articles and schedules of the Bangladesh Constitution in the Ministry’s published English edition. The index includes entries marked omitted. Other countries have selected excerpts. Check the official links for amendments and context.</p>
+        <h2>About ReCoDE</h2><p>Search the constitutional texts of Bangladesh, India, Pakistan and the United States, plus key U.K. constitutional statutes. The index includes historic and omitted provisions where the source edition includes them. Check the official links for amendments and context.</p>
         <p>In the original evaluation, multilingual E5 and the contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Live search also boosts wording matches for selected terms in English and Bangla. Switch models in the results to compare them.</p>
         <p>Build a case in Bangla or English and find candidate legislation through the Ministry’s public search. Prepare your evidence and cite a source within a time budget, then compare your choices with the fixed checklist. The trained agent is available for the original constitutional topics. Panel decisions follow a fictional scoring rubric.</p>
         <p>This pilot is for education. For advice about a real case, consult a qualified lawyer.</p>
