@@ -92,13 +92,24 @@ def strategy():
     return policy.eval()
 
 
-def simulate(profile_id, budget, witness, record, moves=()):
+def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, objection=True):
     from train_strategy import (
-        ACTIONS, COSTS, PROFILES, PreparationCase, fixed_action, strategy_action, strategy_episode,
+        ACTIONS, COSTS, PROFILES, CaseProfile, PreparationCase, fixed_action, strategy_action, strategy_episode,
     )
 
-    profile = next(p for p in PROFILES if p.profile_id == profile_id)
-    model = strategy()
+    if profile_id == "custom" and source_id == "own":
+        profile = CaseProfile("custom", "interactive", "general", source_id, (budget, budget),
+                              float(witness), float(record), float(objection))
+    elif profile_id == "custom":
+        passage = PASSAGES[source_id]
+        if passage["country_code"] != "BD":
+            raise ValueError("The policy only supports Bangladesh")
+        topic = "expression" if passage["topic"] == "freedom_of_expression" else "detention"
+        profile = CaseProfile("custom", "interactive", topic, source_id, (budget, budget),
+                              float(witness), float(record), float(objection))
+    else:
+        profile = next(p for p in PROFILES if p.profile_id == profile_id)
+    model = strategy() if profile.topic != "general" else None
     options = dict(budget_override=budget, witness_override=witness, record_override=record)
     if not isinstance(moves, (tuple, list)) or len(moves) > len(ACTIONS):
         raise ValueError("Invalid action history")
@@ -115,11 +126,12 @@ def simulate(profile_id, budget, witness, record, moves=()):
         **case.grade(), "trace": trace, "steps": len(trace), "initial_budget": budget,
         "submitted": case.terminal,
         "available": [name for name, valid in zip(ACTIONS, case.valid()) if valid],
-        "suggestion": None if case.terminal else ACTIONS[strategy_action(model, case)],
+        "suggestion": None if case.terminal or model is None else ACTIONS[strategy_action(model, case)],
     }
     return {
         "manual": manual,
         "costs": dict(zip(ACTIONS, COSTS)),
-        "agent": strategy_episode(profile, 40000, lambda case: strategy_action(model, case), **options),
+        "agent": strategy_episode(profile, 40000, lambda case: strategy_action(model, case), **options)
+        if model is not None else None,
         "baseline": strategy_episode(profile, 40000, fixed_action, **options)
     }

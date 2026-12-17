@@ -58,7 +58,8 @@ export default function({parentElement, data, setTriggerValue}) {
   const policies = {manual:'Your decisions',agent:'Trained agent',baseline:'Fixed checklist'}
   const state = root.workspace ??= {
     page:'search', country:'', query:'', ranked:null, browse:false, limit:5, adapted:false,
-    profile:'detention-stop', budget:6, witness:true, record:true, run:null, policy:'manual', moves:[]
+    profile:null, budget:6, witness:true, record:true, run:null, policy:'manual', moves:[],
+    draft:{story:''}, edited:{}, matches:[], file:null
   }
   const paths = {
     scales:'M12 3v17M7 21h10M3 7l9-2 9 2M5 7l-4 9h8L5 7Zm14 0-4 9h8l-4-9ZM1 16q4 5 8 0m6 0q4 5 8 0',
@@ -86,7 +87,7 @@ export default function({parentElement, data, setTriggerValue}) {
   const header = () => `<header><div class="wrap top">
     <button class="brand" data-action="home">${icon('scales',33)}ReCoDE</button>
     <nav><button class="${state.page==='search'?'active':''}" data-action="research">${icon('search')}Legal search</button>
-    <button class="${state.page==='sim'?'active':''}" data-action="sim">${icon('case')}Case simulator</button>
+    <button class="${state.page!=='search'?'active':''}" data-action="sim">${icon('case')}Case simulator</button>
     <button class="about" data-action="about">${icon('info',17)}About</button></nav>
   </div></header>`
   function form() {
@@ -143,7 +144,130 @@ export default function({parentElement, data, setTriggerValue}) {
       ${ids.length>state.limit?'<button class="more" data-action="more">Show more provisions</button>':''}`}</div>`
   }
 
+
+  const topics = {
+    'bd-39':'Expression and press freedom',
+    'bd-33-1-2':'Arrest, counsel and custody',
+    'bd-33-3-4':'Exceptions and detention review',
+    'bd-33-5-6':'Grounds for preventive detention'
+  }
+  function extractFacts(story) {
+    const sentences = story.split(/(?<=[.!?।])\s*|\n+/u).filter(Boolean)
+    const find = (pattern,negative) => sentences.filter(s=>pattern.test(s) && !negative?.test(s)).join(' ').slice(0,700)
+    return {
+      timeline:find(/\b(?:\d{1,2}[:.]\d{2}|yesterday|today|hours?|days?|morning|evening|later|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|[০-৯]|সকাল|বিকেল|রাত|ঘণ্টা|দিন পর|গতকাল/i),
+      witness:find(/witness|saw |heard |testif|observed |eyewitness|সাক্ষী|দেখে|শুনে|প্রত্যক্ষ/i,/no (?:eye)?witness|unavailable|সাক্ষী নেই|দেখেনি/i),
+      record:find(/footage|\bvideo|document|notice|register|receipt|record|logbook|email|message|photograph|cctv|ছবি|ভিডিও|নোটিশ|নথি|রেকর্ড|দলিল|ফুটেজ|বার্তা|সিসিটিভি/i,/no (?:\w+ )?(?:record|footage|video|document)|missing|unavailable|নেই|পাওয়া যায়নি/i),
+      objection:find(/object(?:s|ed|ion)?\b|den(?:y|ies|ied)\b|claimed|argue|allege|আপত্তি|অস্বীকার|দাবি|যুক্তি/i),
+      issue:find(/[?？]/),
+    }
+  }
+
+  function caseBuilder() {
+    const draft = state.draft
+    const sampleList = Object.entries(scenarios).map(([key,s])=>
+      `<button class="sample" data-action="sample" data-key="${key}">${s.title} ${icon('arrow',15)}</button>`).join('')
+    const textField = (key,title,hint,rows=2) => `<label class="field">${title}
+      <textarea data-field="${key}" rows="${rows}" maxlength="700" placeholder="${hint}">${escape(draft[key]||'')}</textarea></label>`
+    const sourceChoices = Object.fromEntries(state.matches.map(key=>[key,`${passages[key].citation} · ${topics[key]}`]))
+    sourceChoices.own = 'Other topic · Use my own source'
+    const ready = state.matches.length>0
+    const selected = passages[draft.source]
+    return `<div class="inside sim builder"><div class="kicker">Case simulator</div>
+      <h1>Build your own case</h1>
+      <div class="builderActions">
+        ${state.profile?`<button class="back" data-action="resume">← Resume simulation</button>`:''}
+        ${draft.story?'<button class="back" data-action="new">New case</button>':''}
+      </div>
+      <div class="split">
+      <section class="controls">
+        <form id="narrative">
+          <label for="story">What happened?</label>
+          <p>Describe the events, evidence and disputed facts in English or বাংলা. Use fictional names and omit identifying details.</p>
+          <textarea id="story" data-field="story" maxlength="2000" required rows="8" placeholder="ঘটনাটি নিজের ভাষায় লিখুন…&#10;&#10;For example, a student journalist was stopped after taking photos. A shopkeeper saw the incident.">${escape(draft.story)}</textarea>
+          <button type="submit" class="primary" ${state.pending?'disabled':''}>${ready?'Refresh suggestions':'Build case'} ${icon('arrow')}</button>
+        </form>
+        ${state.pending?'<div class="notice" role="status"><span class="spinner"></span>Matching your case to sources…</div>':''}
+        ${state.error?`<p role="alert">${escape(state.error)}</p>`:''}
+        <hr><h3>Practice cases</h3>${sampleList}
+      </section>
+      <section class="trace" id="review">
+        ${ready?`<form id="details">
+          <h2>Review your case</h2>
+          <p>Review the suggested source and the sentences picked out by keyword. Fill any gaps before you begin.</p>
+          <label class="field">Source for this exercise
+            <select id="matchSource">${options(sourceChoices,draft.source)}</select></label>
+          ${selected?`<details class="tip"><summary>Read ${escape(selected.citation)}</summary><p>${escape(selected.text)}</p>
+            <a href="${escape(selected.source_url)}" target="_blank" rel="noopener noreferrer">Official source ${icon('ext',15)}</a></details>
+            <small>Ranked by similarity within four Bangladesh excerpts. Choose your own source if these do not fit.</small>`:
+            `<label class="field">Source or rule to check<input data-field="citation" required maxlength="150" value="${escape(draft.citation||'')}" placeholder="Name the source for this exercise"></label>
+            <small>Use your own reference with manual decisions and the fixed checklist. The trained agent covers Bangladesh expression and detention only.</small>`}
+          ${textField('issue','Question or goal','What should the panel examine?',1)}
+          ${textField('timeline','Timeline','What happened first? What followed?')}
+          <p>Enter what each lead could reveal. A blank witness or record field makes that evidence unavailable. Leave the objection empty if there is none.</p>
+          ${textField('witness','Witness account','What did someone see or hear?')}
+          ${textField('record','Document or recording','What does the record show?')}
+          ${textField('objection','Opposing argument','What does the other side dispute?')}
+          ${textField('reply','Possible response','How could the evidence answer this objection?')}
+          <small id="evidenceNote" ${draft.witness?.trim() || draft.record?.trim()?'hidden':''}>Without a witness or a record you can practice an incomplete submission. Add at least one lead to build a supported argument.</small>
+          <button class="primary" type="submit">Start simulation ${icon('arrow')}</button>
+        </form>`:`<img class="builderArt" src="app/static/dhaka.png" alt="">
+          <h2>From facts to decisions</h2>
+          <p>Start with your own account. Review the witness statements, records and objections picked out of your text, then decide how to spend your preparation budget.</p>
+          <p>Compare your choices with a fixed checklist. For speech and detention cases in Bangladesh, you can also consult the trained agent.</p>`}
+      </section></div></div>`
+  }
+
+  function matchStory() {
+    const draft = state.draft
+    if (!draft.story.trim()) {
+      $('#story').setCustomValidity('Describe the case first.')
+      return $('#story').reportValidity()
+    }
+    state.error = null
+    state.pending = crypto.randomUUID()
+    state.matches = []
+    render()
+    setTriggerValue('request',{kind:'match',story:draft.story.trim(),id:state.pending})
+  }
+
+  function loadMatches(matches) {
+    const draft = state.draft
+    const extracted = extractFacts(draft.story)
+    for (const [key,value] of Object.entries(extracted)) {
+      if (!state.edited[key]) draft[key] = value
+    }
+    state.matches = matches
+    const inScope = /arrest|speech|detain|detention|press\b|custody|censor|publica|journalist|protest|expression|lawyer|police|গ্রে[ফপ]তার|আটক|প্রকাশ|বাক্|মতপ্রকাশ|কারা|স্বাধীনতা|সাংবাদিক|পুলিশ|হেফাজত|আইনজীবী|বন্দি|বন্দী/i.test(draft.story)
+    if (!state.edited.source) draft.source = inScope ? matches[0] : 'own'
+  }
+
+  function startCustom() {
+    const draft = state.draft
+    const own = draft.source==='own'
+    if (own && !draft.citation?.trim()) {
+      const field = $('[data-field="citation"]')
+      field.setCustomValidity('Name a source to check.')
+      return field.reportValidity()
+    }
+    const text = key=>escape(draft[key]?.trim()||'')
+    const issue = text('issue') || 'Which facts support the account, and what still needs checking?'
+    const file = {
+      source:draft.source, story:text('story'), issue, objection:text('objection'), context:[],
+      timeline:text('timeline') || 'Sequence reviewed from the account. Exact times still need confirmation.',
+      witness:text('witness'), record:text('record'),
+      reply:text('reply') || 'Compare the opposing account with the collected evidence and request clarification of the discrepancy.',
+      gap:'Which parts of this account can be independently confirmed?', request:'Request a review of the facts and supporting material.',
+      decision:'The panel accepts the request for further review and asks for independent verification of the submitted material.',
+      reference:own?text('citation'):passages[draft.source].citation
+    }
+    Object.assign(state,{file,profile:'custom',page:'sim',witness:!!file.witness,record:!!file.record,
+      moves:[],policy:'manual',run:null,budget:6})
+    request()
+    $('.sim').scrollIntoView({block:'start'})
+  }
   function investigation(run, file) {
+    const reference = file.reference || passages[file.source].citation
     const done = new Set(run.trace.map(step=>step.action))
     const remaining = run.initial_budget-run.budget_spent
     const evidence = run.witness_found || run.record_found
@@ -156,12 +280,13 @@ export default function({parentElement, data, setTriggerValue}) {
       check_timeline:file.timeline,
       interview_witness:run.witness_found ? file.witness : 'The witness could not be reached.',
       obtain_record:run.record_found ? file.record : 'The requested record was unavailable.',
-      verify_provision:`${passages[file.source].citation} checked against the source excerpt.`,
+      verify_provision:`${reference} selected for the simulated argument.`,
       address_objection:file.reply,
-      corroborate_evidence:'The collected evidence is consistent with the case file.',
+      corroborate_evidence:'The supporting material was cross-checked in the exercise.',
       submit_argument:'Preparation closed.'
     }
-    const choices = Object.entries(actions).filter(([name])=>name!=='submit_argument' && !done.has(name))
+    const choices = Object.entries(actions).filter(([name])=>name!=='submit_argument' && !done.has(name) &&
+      (name!=='address_objection' || run.objection_present))
       .map(([name,[title,hint]])=>{
         const cost = state.run.costs[name]
         const locked = !run.available.includes(name)
@@ -184,7 +309,7 @@ export default function({parentElement, data, setTriggerValue}) {
         ${run.available.length>1?`<div class="choices">${choices}</div>`:''}
         <div class="finish"><button class="primary" data-action="move" data-key="submit_argument">Submit argument ${icon('arrow')}</button>
           ${last?'<button data-action="undo">Undo last step</button>':''}</div>
-        <details class="tip"><summary>See the trained agent’s suggestion</summary><p>${actions[suggest][0]} · ${actions[suggest][1]}</p></details>
+        ${suggest?`<details class="tip"><summary>See the trained agent’s suggestion</summary><p>${actions[suggest][0]} · ${actions[suggest][1]}</p></details>`:''}
         ${caseFile(run,file,done)}
         ${last?`<details class="tip"><summary>Review your steps (${run.steps})</summary>${log}</details>`:''}`
     }
@@ -207,28 +332,29 @@ export default function({parentElement, data, setTriggerValue}) {
       ['Corroboration',done.has('corroborate_evidence'),1.3]
     ]
     const argument = [
-      run.source_verified ? `Under ${passages[file.source].citation}, we ${file.request[0].toLowerCase()+file.request.slice(1)}` : 'The submission has no verified constitutional citation.',
+      file.reference && file.issue,
+      run.source_verified ? `Under ${reference}, we ${file.request[0].toLowerCase()+file.request.slice(1)}` : 'The submission has no verified citation.',
       done.has('check_timeline') && file.timeline,
       run.witness_found && file.witness,
       run.record_found && file.record,
       !evidence && 'No witness statement or documentary record was secured.',
       run.objection_addressed && file.reply
     ].filter(Boolean).join(' ')
-    const comparison = Object.entries(policies).filter(([key])=>key!=='manual'||state.run.manual.submitted)
+    const comparison = Object.entries(policies).filter(([key])=>state.run[key] && (key!=='manual'||state.run.manual.submitted))
       .map(([key,label])=>{
         const result = state.run[key]
         return `<tr class="${key===state.policy?'current':''}"><th scope="row">${label}</th><td>${result.rubric_score.toFixed(1)}</td><td>${result.budget_spent}</td><td>${result.steps}</td><td>${(result.rubric_score-0.18*result.budget_spent).toFixed(2)}</td></tr>`
       }).join('')
     return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${status}</h2>
       <p>${decision}</p>
-      <p>${missing.join(' ') || 'The submission links evidence to a verified provision and responds to the objection.'}</p></div>
+      <p>${missing.join(' ') || (run.objection_present?'The submission links evidence to a verified provision and responds to the objection.':'The submission includes evidence and a citation. No objection was raised.')}</p></div>
       <div class="metrics"><div>Rubric score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
       <h3>Submitted argument</h3><p class="argument">${argument}</p>
       <p class="hint"><b>Open question</b> · ${file.gap}</p>
       ${state.policy==='manual'?'<div class="finish"><button class="primary" data-action="undo">Revise argument</button><button data-action="restart">Start over</button></div>':''}
       <h3>Strategy comparison</h3>
       <div class="scoretable"><table><thead><tr><th>Strategy</th><th>Score</th><th>Spent</th><th>Steps</th><th>Return</th></tr></thead><tbody>${comparison}</tbody></table></div>
-      <small>Return deducts 0.18 points per unit spent. Both policies use the same starting conditions.</small>
+      <small>Return deducts 0.18 points per unit spent. Each strategy uses the same starting conditions.</small>
       <details class="tip"><summary>Scoring breakdown</summary>${scoreRows.map(([name,earned,value])=>`<div class="row">${name}<span>${earned?value.toFixed(1):'0.0'} / ${value.toFixed(1)}</span></div>`).join('')}</details>
       ${caseFile(run,file,done)}<h3>Action history</h3>${log}`
   }
@@ -238,8 +364,8 @@ export default function({parentElement, data, setTriggerValue}) {
       ['Timeline',done.has('check_timeline')?'Established':'Unconfirmed'],
       ['Witness',run.witness_found?'Statement obtained':state.witness?'Not interviewed':'Unavailable'],
       ['Record',run.record_found?'Obtained':state.record?'Not collected':'Unavailable'],
-      [passages[file.source].citation,run.source_verified?'Verified':'Unchecked'],
-      ['Objection',run.objection_addressed?'Addressed':'Open']
+      [file.reference || passages[file.source].citation,run.source_verified?'Verified':'Unchecked'],
+      ['Objection',!run.objection_present?'None':run.objection_addressed?'Addressed':'Open']
     ]
     return `<div class="evidence"><h3>Case file</h3>
       ${items.map(([name,value])=>`<div class="row">${name}<strong>${value}</strong></div>`).join('')}
@@ -247,35 +373,38 @@ export default function({parentElement, data, setTriggerValue}) {
   }
 
   function simulation() {
-    const file = scenarios[state.profile]
-    const toggle = (id,label) => `<label class="toggle">${label}<input id="${id}" type="checkbox" ${state[id]?'checked':''}></label>`
+    const custom = state.profile==='custom'
+    const file = custom?state.file:scenarios[state.profile]
+    const toggle = (id,label) => `<label class="toggle">${label}<input id="${id}" type="checkbox" ${state[id]?'checked':''} ${file[id]?'':'disabled'}></label>`
     const run = state.run?.[state.policy]
-    return `<div class="inside sim"><div class="kicker">Bangladesh · Fictional case</div>
+    return `<div class="inside sim"><div class="row"><div class="kicker">${custom?'Your case':'Bangladesh · Fictional case'}</div>
+      <button class="back" data-action="builder">${custom?'Edit case':'Build your own case'} ${icon('arrow',16)}</button></div>
       <h1>Case simulator</h1>
       <div class="split">
-        <section class="controls"><label for="profile">Scenario</label>
-          <select id="profile">${options(Object.fromEntries(Object.entries(scenarios).map(([key,s])=>[key,s.title])),state.profile)}</select>
-          <p>${file.story}</p><b>${file.issue}</b>
-          <div class="objection"><strong>Objection</strong><p>${file.objection}</p></div>
+        <section class="controls">${custom?`<h2>Case brief</h2><p>${file.reference}</p>`:`<label for="profile">Scenario</label>
+          <select id="profile">${options(Object.fromEntries(Object.entries(scenarios).map(([key,s])=>[key,s.title])),state.profile)}</select>`}
+          <p class="story">${file.story}</p><b>${file.issue}</b>
+          ${custom?'<p>Scoring uses the leads and actions you select. Source verification and corroboration are simulated steps.</p>':''}
+          <div class="objection"><strong>Objection</strong><p>${file.objection || 'No objection in this exercise.'}</p></div>
           <label class="row" for="budget">Preparation budget <output>${state.budget} units</output></label>
           <input type="range" min="2" max="9" value="${state.budget}" id="budget">
           ${toggle('witness','Witness available')}${toggle('record','Record available')}
-          <small>Changing the conditions starts a fresh case.</small>
+          <small>Changing the conditions starts a fresh case. ${custom && (!file.witness||!file.record)?'Edit the case to add missing evidence.':''}</small>
           <button class="primary jump" data-action="jump">Go to decisions ${icon('arrow')}</button>
           <button class="reset" data-action="reset">Reset scenario</button>
           <hr><h3>Source material</h3>
-          ${[file.source,...file.context].map(id=>`<details class="tip"><summary>${passages[id].citation}</summary><p>${escape(passages[id].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[id].source_url)}">Official source ${icon('ext',15)}</a></details>`).join('')}
+          ${file.source==='own'?`<p>User-provided reference · ${file.reference}</p>`:[file.source,...file.context].map(id=>`<details class="tip"><summary>${passages[id].citation}</summary><p>${escape(passages[id].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[id].source_url)}">Official source ${icon('ext',15)}</a></details>`).join('')}
           ${file.contextNote?`<small>${file.contextNote}</small>`:''}
         </section>
         <section class="trace" tabindex="-1">
-          <div class="switch">${Object.entries(policies).map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
+          <div class="switch">${Object.entries(policies).filter(([key])=>file.source!=='own'||key!=='agent').map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
           ${message() || (run?investigation(run,file):'')}
           <small>The fictional panel uses three rules. Missing evidence or a missing citation returns the file. An unanswered objection postpones review. Otherwise the panel grants the request for information. The preparation score is separate from that decision.</small>
         </section>
       </div></div>`
   }
   function render() {
-    const content = state.page==='sim' ? simulation() : state.browse||state.query ? results() : landing()
+    const content = state.page==='builder' ? caseBuilder() : state.page==='sim' ? simulation() : state.browse||state.query ? results() : landing()
     root.innerHTML = `${header()}<main class="wrap">${content}</main>
       <footer class="wrap">ReCoDE · Educational research only <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
@@ -291,7 +420,7 @@ export default function({parentElement, data, setTriggerValue}) {
     state.pending = crypto.randomUUID()
     const payload = state.page==='sim'
       ? {kind:'simulation', profile:state.profile, budget:state.budget, witness:state.witness,
-         record:state.record, moves:state.moves}
+         record:state.record, moves:state.moves, source:state.file?.source, objection:!!state.file?.objection}
       : {kind:'search', query:state.query, adapted:state.adapted}
     render()
     setTriggerValue('request', {id:state.pending,...payload})
@@ -301,12 +430,39 @@ export default function({parentElement, data, setTriggerValue}) {
     Object.assign(state,{query:query.trim(),browse:false,limit:5,ranked:null})
     request()
   }
-  root.onsubmit = e => { e.preventDefault(); submit($('#query').value) }
+  root.onsubmit = e => {
+    e.preventDefault()
+    if (e.target.id==='narrative') return matchStory()
+    if (e.target.id==='details') return startCustom()
+    submit($('#query').value)
+  }
   root.oninput = e => {
     if (e.target.id==='budget') $('output').textContent = e.target.value + ' units'
+    const field = e.target.dataset.field
+    if (field) {
+      e.target.setCustomValidity('')
+      state.draft[field] = e.target.value
+      state.edited[field] = true
+      if (field==='witness' || field==='record') {
+        $('#evidenceNote').hidden = !!(state.draft.witness?.trim() || state.draft.record?.trim())
+      }
+      if (field==='story' && (state.pending || state.matches.length || state.error)) {
+        const cursor = e.target.selectionStart
+        Object.assign(state,{matches:[],pending:null,error:null})
+        render()
+        $('#story').focus()
+        $('#story').setSelectionRange(cursor,cursor)
+      }
+    }
   }
   root.onchange = e => {
     const {id,value,checked} = e.target
+    if (id==='matchSource') {
+      state.draft.source = value
+      state.edited.source = true
+      render()
+      $('#matchSource').focus({preventScroll:true})
+    }
     if (id==='country') {
       state.country = value
       if (state.browse || state.ranked) {
@@ -344,10 +500,31 @@ export default function({parentElement, data, setTriggerValue}) {
         break
       case 'browse': Object.assign(state,{browse:true,country:key||'',limit:5}); break
       case 'more': state.limit+=5; break
+      case 'builder':
+        Object.assign(state,{page:'builder',pending:null,error:null})
+        render()
+        $('#story').scrollIntoView({block:'center'})
+        return
+      case 'new':
+        Object.assign(state,{page:'builder',matches:[],draft:{story:''},edited:{},pending:null,error:null})
+        break
+      case 'sample':
+        Object.assign(state,{profile:key,page:'sim',policy:'manual',budget:6,witness:true,record:true,
+          run:null,moves:[],pending:null,error:null})
+        request()
+        $('.sim').scrollIntoView({block:'start'})
+        return
       case 'reset':
-        Object.assign(state,{budget:6,witness:true,record:true,policy:'manual',moves:[],run:null})
+        Object.assign(state,{budget:6,witness:state.profile!=='custom'||!!state.file.witness,
+          record:state.profile!=='custom'||!!state.file.record,policy:'manual',moves:[],run:null})
         return request()
       case 'sim':
+        if (!state.profile || state.page!=='search') {
+          Object.assign(state,{page:'builder',pending:null,error:null})
+          break
+        }
+        // Resume a case after consulting the search view.
+      case 'resume':
         Object.assign(state,{page:'sim',error:null})
         if (state.run && !state.pending && state.moves.length===state.run.manual.steps) break
         return request()
@@ -367,10 +544,17 @@ export default function({parentElement, data, setTriggerValue}) {
     }
     render()
     if (action==='policy') $('.trace').scrollIntoView({block:'nearest'})
+    if (action==='resume') $('.sim').scrollIntoView({block:'start'})
   }
   if (data.answer && state.pending===data.answer.id) {
     state.pending = null
     state.error = data.answer.error
+    if (data.answer.kind==='match') {
+      if (data.answer.matches) loadMatches(data.answer.matches)
+      render()
+      if (state.matches.length) $('#review').scrollIntoView({block:'start'})
+      return
+    }
     if (data.answer.kind==='simulation') state.run = data.answer.run
     else state.ranked = data.answer.ranked
     render()

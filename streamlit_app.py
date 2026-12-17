@@ -27,12 +27,18 @@ def handle_request():
             if not 0 < len(query) <= 500:
                 raise ValueError("Invalid query")
             answer["ranked"] = search(query, request.get("adapted") is True)
+        elif request["kind"] == "match":
+            story = request["story"].strip()
+            if not 1 <= len(story) <= 2000:
+                raise ValueError("Invalid narrative")
+            answer["matches"] = [key for key in search(story) if PASSAGES[key]["country_code"] == "BD"]
         elif request["kind"] == "simulation":
             budget = int(request["budget"])
             if budget not in range(2, 10):
                 raise ValueError("Invalid budget")
             answer["run"] = simulate(request["profile"], budget, request["witness"] is True,
-                                     request["record"] is True, request.get("moves", []))
+                                     request["record"] is True, request.get("moves", []),
+                                     source_id=request.get("source"), objection=request.get("objection") is True)
     except Exception:
         logging.exception("ReCoDE inference failed")
         answer["error"] = "The model could not finish this request. Please try again."

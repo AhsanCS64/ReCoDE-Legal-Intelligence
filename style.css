@@ -139,6 +139,23 @@ li small {float:right}
 .scoretable .current {background:#eef3ec}
 .scoretable + small {display:block;margin:8px 0 18px}
 .jump {display:none}
+.sim {overflow-wrap:anywhere;scroll-margin-top:44px}
+.story {white-space:pre-wrap}
+.sim>.row .back {margin:0}
+.builder .split {grid-template-columns:1fr 1fr}
+.builderActions {display:flex;gap:24px}
+.builderArt {width:100%;margin-bottom:16px;mask-image:linear-gradient(90deg,transparent,#000 12% 88%,transparent)}
+.builder .trace p {margin:12px 0 18px;line-height:1.65}
+.builder textarea,.field select,.field input {display:block;box-sizing:border-box;width:100%;border:1px solid #bdcbc0;background:white;color:var(--ink);border-radius:9px;padding:12px;font:normal 16px/1.55 'Segoe UI',Arial,sans-serif;resize:vertical;margin:7px 0 14px}
+.builder textarea:focus {outline:2px solid #147956;outline-offset:1px}
+.field {display:block;font-size:15px;font-weight:600;margin-top:16px}
+.sample {justify-content:space-between;text-align:left;border-bottom:1px solid var(--line);width:100%;font-size:15px;padding:13px 0}
+.builder .primary {width:100%;margin-top:14px}
+.toggle input:disabled {opacity:.45;cursor:default}
+@media(max-width:760px){
+ .builder .split {grid-template-columns:1fr}
+ .builder .trace:has(.builderArt) {display:none}
+}
 .log li b {text-transform:none}
 @media(max-width:1100px){
  .choices {grid-template-columns:1fr}
