@@ -1,0 +1,89 @@
+"""CPU inference for the ReCoDE constitutional pilot."""
+import json
+import os
+from pathlib import Path
+
+import streamlit as st
+
+REPOSITORY = "Archmage64/ReCoDE-Legal-Intelligence"
+REVISION = "2f55faec9a3c3e25357d421f3b4acab3a6802533"
+ROOT = Path(__file__).resolve().parent
+PASSAGES = {
+    p["passage_id"]: p for p in map(json.loads, (ROOT / "data/passages.jsonl").read_text(encoding="utf8").splitlines())
+}
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "90")
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+
+
+def artifact(filename):
+    from huggingface_hub import hf_hub_download
+
+    return Path(hf_hub_download(REPOSITORY, filename, revision=REVISION, token=False))
+
+
+@st.cache_resource(show_spinner=False)
+def retrieval():
+    import torch
+    import numpy as np
+    from transformers import AutoModel, AutoTokenizer
+    from train_retrieval import RetrievalAdapter
+
+    torch.set_num_threads(2)
+    folder = "multilingual-e5-small/"
+    for name in ("config.json", "tokenizer_config.json", "special_tokens_map.json",
+                 "tokenizer.json", "model.safetensors"):
+        directory = artifact(folder + name).parent
+    tokenizer = AutoTokenizer.from_pretrained(directory, local_files_only=True)
+    encoder = AutoModel.from_pretrained(directory, local_files_only=True, use_safetensors=True).eval()
+    checkpoint = torch.load(artifact("retrieval_adapter.pt"), map_location="cpu", weights_only=True)
+    adapter = RetrievalAdapter(checkpoint["input_size"], checkpoint["bottleneck"])
+    adapter.load_state_dict(checkpoint["state_dict"])
+    with np.load(artifact("passage_embeddings.npz"), allow_pickle=False) as archive:
+        ids = archive["passage_ids"].tolist()
+        if set(ids) != set(PASSAGES):
+            raise ValueError("Passage IDs do not match the model snapshot")
+        vectors = {name: torch.from_numpy(archive[name]) for name in ("e5_frozen", "e5_contrastive")}
+    return tokenizer, encoder, adapter.eval(), ids, vectors
+
+
+def search(query, adapted=False):
+    import torch
+
+    tokenizer, encoder, adapter, ids, vectors = retrieval()
+    inputs = tokenizer("query: " + query, truncation=True, max_length=512, return_tensors="pt")
+    with torch.inference_mode():
+        hidden = encoder(**inputs).last_hidden_state
+        mask = inputs.attention_mask.unsqueeze(-1)
+        pooled = (hidden * mask).sum(1) / mask.sum(1).clamp_min(1)
+        embedding = torch.nn.functional.normalize(pooled, dim=-1)
+        if adapted:
+            embedding = adapter(embedding)
+        matrix = vectors["e5_contrastive" if adapted else "e5_frozen"]
+        scores = (matrix @ embedding[0]).tolist()
+    return sorted(ids, key=lambda key: (-scores[ids.index(key)], key))
+
+
+@st.cache_resource(show_spinner=False)
+def strategy():
+    import torch
+    from train_strategy import StrategyDQN, FEATURES, ACTIONS
+
+    weights = torch.load(artifact("strategy_dqn.pt"), map_location="cpu", weights_only=True)
+    if tuple(weights["features"]) != FEATURES or tuple(weights["actions"]) != ACTIONS:
+        raise ValueError("Unsupported policy checkpoint")
+    policy = StrategyDQN()
+    policy.load_state_dict(weights["state_dict"])
+    return policy.eval()
+
+
+def simulate(profile_id, budget, witness, record):
+    from train_strategy import PROFILES, strategy_action, strategy_episode, fixed_action
+
+    profile = next(p for p in PROFILES if p.profile_id == profile_id)
+    model = strategy()
+    options = dict(budget_override=budget, witness_override=witness, record_override=record)
+    return {
+        "agent": strategy_episode(profile, 40000, lambda case: strategy_action(model, case), **options),
+        "baseline": strategy_episode(profile, 40000, fixed_action, **options)
+    }
