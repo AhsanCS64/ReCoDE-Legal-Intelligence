@@ -9,7 +9,8 @@ from constitutional_search import CATALOG, CONSTITUTION, api_key, explain, match
 from inference import PASSAGES, ROOT, search, simulate
 
 
-st.set_page_config(page_title="ReCoDE · Legal Intelligence", page_icon="⚖️", layout="wide")
+APP_NAME = "সংবিধান বিশেষজ্ঞ"
+st.set_page_config(page_title=APP_NAME, page_icon=str(ROOT / "static/constitution-mark.png"), layout="wide")
 st.html("""<style>
 [data-testid="stMainBlockContainer"]{max-width:none!important;padding:0!important}
 [data-testid="stHeader"]{background:transparent;height:0;pointer-events:none}
@@ -103,6 +104,6 @@ app = st.components.v2.component(
     css=(ROOT / "style.css").read_text(encoding="utf8"),
     js=(ROOT / "workspace.js").read_text(encoding="utf8"),
 )
-app(key="workspace", data={"passages": PASSAGES, "catalog": CATALOG, "hasAI": bool(api_key()),
+app(key="workspace", data={"appName": APP_NAME, "passages": PASSAGES, "catalog": CATALOG, "hasAI": bool(api_key()),
                            "answer": st.session_state.get("answer")},
     on_request_change=handle_request)

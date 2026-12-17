@@ -1,6 +1,7 @@
 export default function({parentElement, data, setTriggerValue}) {
   const root = parentElement.querySelector('#app')
   const passages = data.passages
+  const appName = `<span class="app-name" lang="bn" translate="no">${escape(data.appName)}</span>`
   const catalog = data.catalog
   const countries = {BD:'Bangladesh', IN:'India', PK:'Pakistan', US:'United States', UK:'United Kingdom'}
   const examples = ['Can I vote at 18?', 'মত প্রকাশের স্বাধীনতা কী?', 'Can police search my home?']
@@ -63,7 +64,6 @@ export default function({parentElement, data, setTriggerValue}) {
     draft:{story:''}, edited:{}, matches:[], file:null
   }
   const paths = {
-    scales:'M12 3v17M7 21h10M3 7l9-2 9 2M5 7l-4 9h8L5 7Zm14 0-4 9h8l-4-9ZM1 16q4 5 8 0m6 0q4 5 8 0',
     search:'M17 17l5 5M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0',
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     case:'M3 7h18v14H3zM8 7V4h8v3M3 12q9 4 18 0M12 13v3',
@@ -86,7 +86,7 @@ export default function({parentElement, data, setTriggerValue}) {
   const options = (values,current) => Object.entries(values).map(([id,name])=>
     `<option value="${id}" ${id===current?'selected':''}>${escape(name)}</option>`).join('')
   const header = () => `<header><div class="wrap top">
-    <button class="brand" data-action="home">${icon('scales',33)}ReCoDE</button>
+    <button class="brand" data-action="home"><img src="app/static/constitution-mark.png" alt="" width="48" height="48">${appName}</button>
     <nav><button class="${state.page==='search'?'active':''}" data-action="research">${icon('search')}Legal search</button>
     <button class="${['sim','builder'].includes(state.page)?'active':''}" data-action="sim">${icon('case')}Case simulator</button>
     <button class="${state.page==='methods'?'active':''}" ${state.page==='methods'?'aria-current="page"':''} data-action="methods">How it works</button>
@@ -447,9 +447,9 @@ export default function({parentElement, data, setTriggerValue}) {
   }
   function methodsPage() {
     return `<div class="inside methods">
-      <div class="kicker">ReCoDE · Project methods</div>
-      <h1>How ReCoDE was built</h1>
-      <p class="methods-lead">ReCoDE combines bilingual constitutional search with a fictional Bangladesh case simulator. The search retrieves official passages. The simulator lets you prepare a case, then see how your choices affect the outcome.</p>
+      <div class="kicker">Project methods</div>
+      <h1>How ${appName} was built</h1>
+      <p class="methods-lead">The app combines bilingual constitutional search with a fictional Bangladesh case simulator. The search retrieves official passages. The simulator lets you prepare a case, then see how your choices affect the outcome.</p>
       <div class="method-grid">
         <article><h2>Legal search</h2>
           <p>Multilingual E5 encodes Bangla and English questions and ranks passages by similarity. Exact article numbers and bilingual keyword matches help surface specific provisions. The optional contrastive adapter learned to favour a matching passage over a difficult non-match while keeping the base encoder frozen.</p>
@@ -491,9 +491,10 @@ export default function({parentElement, data, setTriggerValue}) {
   function render() {
     const content = state.page==='methods' ? methodsPage() : state.page==='builder' ? caseBuilder() : state.page==='sim' ? simulation() : state.browse||state.query ? results() : landing()
     root.innerHTML = `${header()}<main class="wrap">${content}</main>
-      <footer class="wrap">ReCoDE · Educational research only <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
+      <footer class="wrap"><span>${appName} · Educational research only</span> <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
-        <h2>About ReCoDE</h2><p>Search the constitutional texts of Bangladesh, India, Pakistan and the United States, plus key U.K. constitutional statutes. The index includes historic and omitted provisions where the source edition includes them. Check the official links for amendments and context.</p>
+        <h2>About ${appName}</h2><p>Search the constitutional texts of Bangladesh, India, Pakistan and the United States, plus key U.K. constitutional statutes. The index includes historic and omitted provisions where the source edition includes them. Check the official links for amendments and context.</p>
+        <p>This independent education project uses a playful illustration inspired by Salauddin Ahmed.</p>
         <p>In the original evaluation, multilingual E5 and the contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Live search also boosts wording matches for selected terms in English and Bangla. Switch models in the results to compare them.</p>
         <p>Build a case in Bangla or English and find candidate legislation through the Ministry’s public search. Prepare your evidence and cite a source within a time budget, then compare your choices with the fixed checklist. The trained agent is available for the original constitutional topics. Panel decisions follow a fictional scoring rubric.</p>
         <p>This pilot is for education. For advice about a real case, consult a qualified lawyer.</p>

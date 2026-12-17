@@ -15,9 +15,10 @@ svg {flex-shrink:0}
 .wrap {width:min(87%,1160px);margin:auto}
 header {border-bottom:1px solid var(--line)}
 .top {height:78px;justify-content:space-between;position:relative}
-.brand {font-size:30px;font-weight:bold;gap:11px;letter-spacing:-1.3px}
-.brand svg {color:var(--green)}
-nav {gap:36px;height:100%;position:absolute;left:50%;transform:translateX(-50%)}
+.brand {font-size:28px;font-weight:700;gap:11px;white-space:nowrap}
+.app-name {font-family:"Noto Sans Bengali","Nirmala UI",Vrinda,system-ui,sans-serif;letter-spacing:normal}
+.brand img {width:48px;height:48px;object-fit:contain;flex:none}
+nav {gap:36px;height:100%}
 nav button,.about {white-space:nowrap;font-size:15px;font-weight:500;color:var(--soft);height:100%;border-bottom:2px solid transparent}
 nav .active {color:var(--green);border-bottom-color:var(--green);font-weight:600}
 .about {padding:0 8px}
@@ -210,7 +211,7 @@ dialog::backdrop {background:#071d1770;backdrop-filter:blur(4px)}
 }
 @media(max-width:930px){
  .top {height:104px;align-items:flex-start;padding-top:13px}
- nav {height:42px;bottom:0;gap:23px}
+ nav {height:42px;position:absolute;left:50%;bottom:0;transform:translateX(-50%);gap:23px}
  nav button {font-size:14px}
 }
 @media(max-width:760px){
@@ -247,5 +248,5 @@ dialog::backdrop {background:#071d1770;backdrop-filter:blur(4px)}
  nav button {gap:5px;font-size:13px}
  nav svg {display:none}
  .brand {font-size:22px}
- .brand svg {width:26px}
+ .brand img {width:36px;height:36px}
 }
