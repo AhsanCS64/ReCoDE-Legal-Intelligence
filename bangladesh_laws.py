@@ -4,8 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 import unicodedata
 
-from bs4 import BeautifulSoup
-import requests
+from html.parser import HTMLParser
+from urllib.parse import urlencode
+from urllib.request import urlopen
+from http.client import HTTPException
 import streamlit as st
 
 
@@ -72,26 +74,57 @@ def normalize(value):
     return unicodedata.normalize("NFC", value.casefold()).replace("\u200c", "").replace("\u200d", "")
 
 
+class MinistryResults(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.seen_results = False
+        self.rows = []
+        self.field = None
+        self.path = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id") == "searchtext":
+            self.seen_results = True
+        if not self.seen_results:
+            return
+        if tag == "a":
+            path = (attrs.get("href") or "").split("?", 1)[0]
+            if PATH.fullmatch(path):
+                self.path = path
+                self.title = []
+                self.field = self.title
+        elif tag == "p" and self.path:
+            self.snippet = []
+            self.field = self.snippet
+
+    def handle_data(self, data):
+        if self.field is not None:
+            self.field.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            self.field = None
+        elif tag == "p" and self.path and self.field is not None:
+            self.rows.append((self.path, "".join(self.title).strip(), "".join(self.snippet).strip()))
+            self.field = self.path = None
+
+
 @st.cache_data(ttl=3600, max_entries=512, show_spinner=False)
 def search_term(term):
-    response = requests.get(BASE + "/search.html", params={"q": term}, timeout=(4, 8))
-    response.raise_for_status()
-    page = BeautifulSoup(response.content, "html.parser")
-    results = page.select_one("#searchtext")
-    if results is None:
+    url = BASE + "/search.html?" + urlencode({"q": term})
+    page = MinistryResults()
+    with urlopen(url, timeout=7) as response:
+        payload = response.read(2_000_000)
+        encoding = "utf-16" if payload.startswith((b"\xfe\xff", b"\xff\xfe")) else "utf-8"
+        page.feed(payload.decode(encoding, errors="replace"))
+    if not page.seen_results:
         raise ValueError("Unexpected Ministry search page")
     matches = []
-    for node in results.select(".result", limit=80):
-        link = node.select_one("h3.r a[href]")
-        snippet = node.select_one(".s p")
-        if link is None or snippet is None:
-            continue
-        path = link["href"].split("?", 1)[0]
+    for path, title, text in page.rows[:80]:
         match = PATH.fullmatch(path)
-        title = link.get_text(" ", strip=True)
         if not match or re.search(r"\brepeal\b|\bamendment\b|রহিত|সংশোধন", title, re.I):
             continue
-        text = snippet.get_text(" ", strip=True)
         heading = None
         if match[2]:
             # Section results lead with their marginal heading before the numbered body.
@@ -123,7 +156,7 @@ def find_laws(story):
     def lookup(term):
         try:
             return search_term(term)
-        except (requests.RequestException, ValueError):
+        except (OSError, HTTPException, ValueError):
             return None
 
     merged = {}
