@@ -58,6 +58,7 @@ export default function({parentElement, data, setTriggerValue}) {
     submit_argument:['Submit argument','Close preparation and review the case.']
   }
   const policies = {manual:'Your decisions',agent:'Trained agent',baseline:'Fixed checklist'}
+  const policyLabel = key => key==='agent' && state.run?.agent_type==='heuristic' ? 'Strategy guide' : policies[key]
   const state = root.workspace ??= {
     page:'search', country:'BD', query:'', ranked:null, browse:false, limit:5, adapted:false,
     profile:null, budget:6, witness:true, record:true, run:null, policy:'manual', moves:[],
@@ -226,7 +227,7 @@ export default function({parentElement, data, setTriggerValue}) {
           <label class="field">Source for this exercise
             <select id="matchSource">${options(sourceChoices,draft.source)}</select></label>
           ${state.lookup==='unavailable'?'<p role="status">The Ministry search could not respond. You can retry or prepare the case with the sources available.</p>':''}
-          ${selected?`${lawPreview(selected)}<small>These are candidate sources. Review the official text and choose the one that best fits the issue. ${selected.id.startsWith('law-')?'This source uses the fixed checklist for comparison.':''}</small>`:
+          ${selected?`${lawPreview(selected)}<small>These are candidate sources. Review the official text and choose the one that best fits the issue.</small>`:
             `<p>${state.matches.length?'No source selected.':'No close match found in the available sources.'} You can still prepare evidence and submit a case file for review.</p>`}
           <p><a href="https://bdlaws.minlaw.gov.bd/laws-of-bangladesh.html" target="_blank" rel="noopener noreferrer">Laws of Bangladesh index ${icon('ext',15)}</a></p>
           ${textField('issue','Question or goal','What should the panel examine?',1)}
@@ -241,7 +242,7 @@ export default function({parentElement, data, setTriggerValue}) {
         </form>`:`<img class="builderArt" src="app/static/dhaka.png" alt="">
           <h2>From facts to decisions</h2>
           <p>Start with your own account. Review the witness statements, records and objections picked out of your text, then decide how to spend your preparation budget.</p>
-          <p>Compare your choices with a fixed checklist. For speech and detention cases in Bangladesh, you can also consult the trained agent.</p>`}
+          <p>Compare your choices with the trained preparation agent and the fixed checklist.</p>`}
       </section></div></div>`
   }
 
@@ -343,7 +344,7 @@ export default function({parentElement, data, setTriggerValue}) {
         ${run.available.length>1?`<div class="choices">${choices}</div>`:''}
         <div class="finish"><button class="primary" data-action="move" data-key="submit_argument">Submit argument ${icon('arrow')}</button>
           ${last?'<button data-action="undo">Undo last step</button>':''}</div>
-        ${suggest?`<details class="tip"><summary>See the trained agent’s suggestion</summary><p>${actions[suggest][0]} · ${actions[suggest][1]}</p></details>`:''}
+        ${suggest?`<details class="tip"><summary>See suggested next action</summary><p>${actions[suggest][0]} · ${actions[suggest][1]}</p></details>`:''}
         ${caseFile(run,file,done)}
         ${last?`<details class="tip"><summary>Review your steps (${run.steps})</summary>${log}</details>`:''}`
     }
@@ -375,13 +376,17 @@ export default function({parentElement, data, setTriggerValue}) {
       run.objection_addressed && file.reply
     ].filter(Boolean).join(' ')
     const comparison = Object.entries(policies).filter(([key])=>state.run[key] && (key!=='manual'||state.run.manual.submitted))
-      .map(([key,label])=>{
+      .map(([key])=>{
         const result = state.run[key]
-        return `<tr class="${key===state.policy?'current':''}"><th scope="row">${label}</th><td>${result.rubric_score.toFixed(1)}</td><td>${result.budget_spent}</td><td>${result.steps}</td><td>${(result.rubric_score-0.18*result.budget_spent).toFixed(2)}</td></tr>`
+        return `<tr class="${key===state.policy?'current':''}"><th scope="row">${policyLabel(key)}</th><td>${result.rubric_score.toFixed(1)}</td><td>${result.budget_spent}</td><td>${result.steps}</td><td>${(result.rubric_score-0.18*result.budget_spent).toFixed(2)}</td></tr>`
       }).join('')
     const ruling = state.policy==='manual' ? state.outcome : null
     const rulingSources = ruling?.sources.map(p=>`<a href="${escape(p.url)}" target="_blank" rel="noopener noreferrer">${escape(p.citation)} ${icon('ext',14)}</a>`).join('')
-    return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${ruling?escape(ruling.decision):status}</h2>
+    return `${state.policy==='manual'?'':`<section class="strategy-replay" aria-label="Preparation replay">
+      <h3>${policyLabel(state.policy)} decisions</h3>
+      <p>Replay using the same starting budget, evidence and source as your case.</p>
+      ${log}</section>`}
+      <div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${ruling?escape(ruling.decision):status}</h2>
       ${ruling?`<p>${escape(ruling.reasoning)}</p><p><b>Effect of your choices</b> · ${escape(ruling.choice_effect)}</p>
         <p><b>What happens next</b> · ${escape(ruling.next_steps)}</p>${rulingSources || ''}`:
         `<p>${decision}</p><p>${missing.join(' ') || 'The panel reviewed your evidence, source and response.'}</p>
@@ -394,7 +399,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <div class="scoretable"><table><thead><tr><th>Strategy</th><th>Score</th><th>Spent</th><th>Steps</th><th>Return</th></tr></thead><tbody>${comparison}</tbody></table></div>
       <small>The preparation score adds points for the work shown below. The fictional ruling is evaluated separately. Return subtracts 0.18 points per budget unit spent so you can compare strategies under the same conditions.</small>
       <details class="tip"><summary>Scoring breakdown</summary>${scoreRows.map(([name,earned,value])=>`<div class="row">${name}<span>${earned?value.toFixed(1):'0.0'} / ${value.toFixed(1)}</span></div>`).join('')}</details>
-      ${caseFile(run,file,done)}<h3>Action history</h3>${log}`
+      ${caseFile(run,file,done)}${state.policy==='manual'?`<h3>Action history</h3>${log}`:''}`
   }
 
   function caseFile(run,file,done) {
@@ -439,7 +444,8 @@ export default function({parentElement, data, setTriggerValue}) {
           ${file.contextNote?`<small>${file.contextNote}</small>`:''}
         </section>
         <section class="trace" tabindex="-1">
-          <div class="switch">${Object.entries(policies).filter(([key])=>key!=='agent'||state.run?.agent).map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
+          <div class="switch">${Object.keys(policies).filter(key=>key!=='agent'||state.run?.agent).map(key=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${policyLabel(key)}</button>`).join('')}</div>
+          ${state.run?.agent_experimental?'<p class="hint">The agent learned from speech and detention exercises. Its suggestions here are experimental and address case preparation.</p>':''}
           ${message() || (run?investigation(run,file):'')}
           <small>${custom && data.hasAI?'The fictional panel considers the facts, your choices and available sources. The preparation score uses a separate checklist.':'The checklist reviews evidence, citations and any response to an objection.'}</small>
         </section>
@@ -603,7 +609,7 @@ export default function({parentElement, data, setTriggerValue}) {
         Object.assign(state,{page:'builder',matches:[],lookup:null,draft:{story:''},edited:{},pending:null,error:null})
         break
       case 'sample':
-        Object.assign(state,{profile:key,page:'sim',policy:'manual',budget:6,witness:true,record:true,
+        Object.assign(state,{profile:key,file:null,page:'sim',policy:'manual',budget:6,witness:true,record:true,
           run:null,moves:[],pending:null,error:null})
         request()
         $('.sim').scrollIntoView({block:'start'})
@@ -634,10 +640,16 @@ export default function({parentElement, data, setTriggerValue}) {
         state.moves = []
         return request()
       case 'retry': return request()
-      case 'policy': state.policy=key; break
+      case 'policy':
+        if (!state.run?.[key]) return
+        state.policy=key
+        break
     }
     render()
-    if (action==='policy') $('.trace').scrollIntoView({block:'nearest'})
+    if (action==='policy') {
+      $('.switch button[aria-pressed="true"]').focus({preventScroll:true})
+      $('.switch').scrollIntoView({block:'nearest'})
+    }
     if (action==='resume') $('.sim').scrollIntoView({block:'start'})
   }
   if (data.answer && state.pending===data.answer.id) {

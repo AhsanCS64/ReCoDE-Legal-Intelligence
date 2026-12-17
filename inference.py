@@ -89,20 +89,29 @@ def search(query, adapted=False):
 
 @st.cache_resource(show_spinner=False)
 def strategy():
-    import torch
-    from train_strategy import StrategyDQN, FEATURES, ACTIONS
+    import numpy as np
+    from case_preparation import ACTIONS, FEATURES
 
-    weights = torch.load(artifact("strategy_dqn.pt"), map_location="cpu", weights_only=True)
-    if tuple(weights["features"]) != FEATURES or tuple(weights["actions"]) != ACTIONS:
-        raise ValueError("Unsupported policy checkpoint")
-    policy = StrategyDQN()
-    policy.load_state_dict(weights["state_dict"])
-    return policy.eval()
+    # These are the published Double DQN weights exported as NumPy arrays.
+    with np.load(ROOT / "data/strategy_dqn.npz", allow_pickle=False) as weights:
+        if tuple(weights["features"]) != FEATURES or tuple(weights["actions"]) != ACTIONS:
+            raise ValueError("Unsupported policy checkpoint")
+        layers = [(weights[f"{i}.weight"], weights[f"{i}.bias"]) for i in (0, 2, 4)]
+
+    def choose(case):
+        values = case.state()
+        for i, (weight, bias) in enumerate(layers):
+            values = weight @ values + bias
+            if i < len(layers) - 1:
+                values = np.maximum(values, 0)
+        return int(np.argmax(np.where(case.valid(), values, -np.inf)))
+
+    return choose
 
 
 def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, objection=True):
-    from train_strategy import (
-        ACTIONS, COSTS, PROFILES, CaseProfile, PreparationCase, fixed_action, strategy_action, strategy_episode,
+    from case_preparation import (
+        ACTIONS, COSTS, PROFILES, CaseProfile, PreparationCase, fixed_action, heuristic_action, strategy_episode,
     )
 
     if profile_id == "custom" and (source_id in {"own", "none"} or
@@ -118,13 +127,12 @@ def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, o
                               float(witness), float(record), float(objection))
     else:
         profile = next(p for p in PROFILES if p.profile_id == profile_id)
-    model = None
-    if profile.topic != "general":
-        try:
-            model = strategy()
-        except (OSError, RuntimeError, ValueError, ImportError):
-            # Manual and checklist decisions can run while the model host is offline.
-            pass
+    try:
+        choose = strategy()
+        agent_type = "trained"
+    except (OSError, ValueError, KeyError):
+        choose = heuristic_action
+        agent_type = "heuristic"
     options = dict(budget_override=budget, witness_override=witness, record_override=record,
                    source_available=profile.source_id != "none")
     if not isinstance(moves, (tuple, list)) or len(moves) > len(ACTIONS):
@@ -142,12 +150,13 @@ def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, o
         **case.grade(), "trace": trace, "steps": len(trace), "initial_budget": budget,
         "submitted": case.terminal,
         "available": [name for name, valid in zip(ACTIONS, case.valid()) if valid],
-        "suggestion": None if case.terminal or model is None else ACTIONS[strategy_action(model, case)],
+        "suggestion": None if case.terminal else ACTIONS[choose(case)],
     }
     return {
         "manual": manual,
         "costs": dict(zip(ACTIONS, COSTS)),
-        "agent": strategy_episode(profile, 40000, lambda case: strategy_action(model, case), **options)
-        if model is not None else None,
+        "agent": strategy_episode(profile, 40000, choose, **options),
+        "agent_type": agent_type,
+        "agent_experimental": profile.topic == "general" and agent_type == "trained",
         "baseline": strategy_episode(profile, 40000, fixed_action, **options)
     }

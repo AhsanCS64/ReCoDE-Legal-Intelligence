@@ -134,6 +134,8 @@ li b {text-transform:capitalize;font-weight:600}
 li small {float:right}
 .trace,.controls {min-width:0;scroll-margin-top:60px}
 .trace h3,.controls h3 {font-size:23px;margin:22px 0 9px}
+.strategy-replay {margin:18px 0 24px}
+.strategy-replay p {margin-bottom:12px}
 .objection,.discovery,.outcome {margin:18px 0;background:#eef3ec;padding:15px 18px;border-radius:10px}
 .objection {background:#f8f0e4;border-left:3px solid #ab733c}
 .objection p,.discovery p,.outcome p {margin:5px 0 0;line-height:1.55}
