@@ -1,8 +1,9 @@
 export default function({parentElement, data, setTriggerValue}) {
   const root = parentElement.querySelector('#app')
   const passages = data.passages
+  const catalog = data.catalog
   const countries = {BD:'Bangladesh', IN:'India', PK:'Pakistan', US:'United States', UK:'United Kingdom'}
-  const examples = ['What are my rights after arrest?', 'মত প্রকাশের স্বাধীনতা কী?', 'Preventive detention']
+  const examples = ['Can I vote at 18?', 'মত প্রকাশের স্বাধীনতা কী?', 'Can police search my home?']
   const scenarios = {
     'detention-stop': {
       title:'Arrest after a protest', source:'bd-33-1-2', context:['bd-39','bd-33-3-4'],
@@ -57,7 +58,7 @@ export default function({parentElement, data, setTriggerValue}) {
   }
   const policies = {manual:'Your decisions',agent:'Trained agent',baseline:'Fixed checklist'}
   const state = root.workspace ??= {
-    page:'search', country:'', query:'', ranked:null, browse:false, limit:5, adapted:false,
+    page:'search', country:'BD', query:'', ranked:null, browse:false, limit:5, adapted:false,
     profile:null, budget:6, witness:true, record:true, run:null, policy:'manual', moves:[],
     draft:{story:''}, edited:{}, matches:[], file:null
   }
@@ -104,17 +105,17 @@ export default function({parentElement, data, setTriggerValue}) {
       <img class="court" src="app/static/dhaka.png" alt="Illustration of the Supreme Court of Bangladesh in Dhaka">
       <div class="intro"><div class="kicker">Legal intelligence</div>
       <h1>Explore your<br><em>constitutional rights.</em></h1>
-      <p>Search freedom of expression and detention safeguards<br class="wide"> across five jurisdictions in English or Bangla.</p></div>
+      <p>Explore the Constitution of Bangladesh in English or বাংলা.<br class="wide"> Find an article or ask a question in your own words.</p></div>
       </section>${form()}
       <div class="examples"><span>Try asking</span>${examples.map((q,i)=>`<button data-action="example" data-key="${i}">${q}${icon('ext',13)}</button>`).join('')}</div>
       <section class="collection"><div class="section-title"><h2>Browse by jurisdiction</h2><button data-action="browse">View all provisions ${icon('arrow',16)}</button></div>
       <div class="cards">${Object.entries(countries).map(([code,country])=>`
         <button class="card" data-action="browse" data-key="${code}"><span class="row">${flag(code)}${icon('arrow')}</span>
-        <strong>${country}</strong><small>${Object.values(passages).filter(p=>p.country_code===code).length} provisions</small></button>`).join('')}</div></section>`
+        <strong>${country}</strong><small>${code==='BD'?'Constitution & schedules':Object.values(catalog).filter(p=>p.country_code===code).length+' excerpts'}</small></button>`).join('')}</div></section>`
   }
   function source(p) {
     return `<article><div class="meta">${flag(p.country_code)} ${escape(p.country)} <span>·</span> ${escape(p.citation)}</div>
-      <h3>${escape(p.title)}</h3><p>${escape(p.text)}</p>
+      <h3>${escape(p.title)}</h3>${p.text.length>950?`<details><summary>Read full text</summary><p>${escape(p.text)}</p></details>`:`<p>${escape(p.text)}</p>`}
       <div class="source">${escape(p.source_version)} <a href="${escape(p.source_url)}" target="_blank" rel="noopener noreferrer">Official source ${icon('ext',15)}</a></div></article>`
   }
   function message() {
@@ -122,15 +123,30 @@ export default function({parentElement, data, setTriggerValue}) {
     if (state.pending) return `<div class="notice" role="status"><span class="spinner"></span> ${state.page==='sim'?'Running the preparation policy…':'Finding relevant provisions…'} The first request may take a minute while the model loads.</div>`
     return ''
   }
+  function explanation() {
+    const answer = state.explanation
+    if (state.pending || state.error || state.browse || (state.country && state.country!=='BD')) return ''
+    const links = (answer?.sources || []).map(key=>{
+      const p = catalog[key]
+      return `<a href="${escape(p.source_url)}" target="_blank" rel="noopener noreferrer">${escape(p.citation)} ${icon('ext',14)}</a>`
+    })
+    return `<section class="answer" aria-live="polite">
+      <div class="kicker">Bangladesh · ${escape(answer?.mode || 'Constitution')}</div>
+      <p>${escape(answer?.body || 'No matching provision found. Check the article number or try different words.')}</p>
+      <div class="references">${links.join('')}</div>
+      ${answer?.unavailable?'<small>Gemini is unavailable. Showing local results.</small>':''}
+      ${data.hasAI && answer && answer.mode!=='Gemini' ? '<button class="more" data-action="askAI">Ask Gemini using these sources</button><small>Sends your question and selected constitutional text to Google.</small>':''}
+    </section>`
+  }
   function results() {
-    let ids = state.ranked || Object.keys(passages)
-    if (state.country) ids = ids.filter(k=>passages[k].country_code===state.country)
+    let ids = state.ranked || Object.keys(catalog)
+    if (state.country) ids = ids.filter(k=>catalog[k].country_code===state.country)
     if (state.ranked) {
-      if (state.country) ids = ids.slice(0,3)
+      if (state.country) ids = ids.slice(0,12)
       else {
         const seen = new Set()
         ids = ids.filter(k=>{
-          const code = passages[k].country_code
+          const code = catalog[k].country_code
           if (seen.has(code)) return false
           seen.add(code)
           return true
@@ -138,10 +154,12 @@ export default function({parentElement, data, setTriggerValue}) {
       }
     }
     return `<div class="inside"><button class="back" data-action="home">← Back to search</button>
-      ${form()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Closest provisions':'Top match per jurisdiction'}</h2>
+      ${form()}${explanation()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Closest provisions':'Top match per jurisdiction'}</h2>
       <label class="model">${icon('tune',16)}<select aria-label="Search model" id="encoder">${options({base:'Multilingual E5',adapted:'Contrastive E5'},state.adapted?'adapted':'base')}</select>${icon('down',15)}</label></div>
-      ${!state.browse && state.ranked ? '<p class="hint">This collection covers expression and detention. The case simulator searches the Ministry’s wider collection of Bangladesh laws.</p>' : ''}
-      ${message() || `<div class="results">${ids.slice(0,state.limit).map(k=>source(passages[k])).join('')}</div>
+      ${!state.browse && !state.pending && state.fallback ? '<p class="hint">The semantic model is unavailable. Showing local keyword matches.</p>':''}
+      ${state.country!=='BD'?'<p class="hint">Outside Bangladesh, the collection covers selected speech and detention provisions.</p>':''}
+      ${message() || `<div class="results">${ids.slice(0,state.limit).map(k=>source(catalog[k])).join('')}</div>
+      ${!ids.length && state.country && state.country!=='BD'?'<p>No matching excerpts found.</p>':''}
       ${ids.length>state.limit?'<button class="more" data-action="more">Show more provisions</button>':''}`}</div>`
   }
 
@@ -399,7 +417,7 @@ export default function({parentElement, data, setTriggerValue}) {
           ${file.contextNote?`<small>${file.contextNote}</small>`:''}
         </section>
         <section class="trace" tabindex="-1">
-          <div class="switch">${Object.entries(policies).filter(([key])=>file.source!=='own'||key!=='agent').map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
+          <div class="switch">${Object.entries(policies).filter(([key])=>key!=='agent'||state.run?.agent).map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
           ${message() || (run?investigation(run,file):'')}
           <small>The fictional panel uses three rules. Missing evidence or a missing citation returns the file. An unanswered objection postpones review. Otherwise the panel grants the request for information. The preparation score is separate from that decision.</small>
         </section>
@@ -410,20 +428,20 @@ export default function({parentElement, data, setTriggerValue}) {
     root.innerHTML = `${header()}<main class="wrap">${content}</main>
       <footer class="wrap">ReCoDE · Educational research only <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
-        <h2>About ReCoDE</h2><p>Search 27 selected English excerpts on expression and detention in five jurisdictions using Bangla or English. Results rank by semantic similarity and can include unrelated provisions. Check the linked sources for context and updates.</p>
+        <h2>About ReCoDE</h2><p>Search the preamble, articles and schedules of the Bangladesh Constitution in the Ministry’s published English edition. The index includes entries marked omitted. Other countries have selected excerpts. Check the official links for amendments and context.</p>
         <p>In the original evaluation, multilingual E5 and the contrastive adapter each ranked the labeled passage first on 17 of 20 held-out questions with a country filter. Live search also boosts wording matches for selected terms in English and Bangla. Switch models in the results to compare them.</p>
         <p>Build a case in Bangla or English and find candidate legislation through the Ministry’s public search. Prepare your evidence and cite a source within a time budget, then compare your choices with the fixed checklist. The trained agent is available for the original constitutional topics. Panel decisions follow a fictional scoring rubric.</p>
         <p>This pilot is for education. For advice about a real case, consult a qualified lawyer.</p>
         <a target="_blank" rel="noopener noreferrer" href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence">View project code ${icon('ext',16)}</a>
       </dialog>`
   }
-  function request() {
+  function request(ai=false) {
     state.error = null
     state.pending = crypto.randomUUID()
     const payload = state.page==='sim'
       ? {kind:'simulation', profile:state.profile, budget:state.budget, witness:state.witness,
          record:state.record, moves:state.moves, source:state.file?.source, objection:!!state.file?.objection}
-      : {kind:'search', query:state.query, adapted:state.adapted}
+      : {kind:'search', query:state.query, adapted:state.adapted, country:state.country, ai}
     render()
     setTriggerValue('request', {id:state.pending,...payload})
   }
@@ -467,6 +485,7 @@ export default function({parentElement, data, setTriggerValue}) {
     }
     if (id==='country') {
       state.country = value
+      if (state.query && !state.browse) return submit($('#query').value.trim() || state.query)
       if (state.browse || state.ranked) {
         const input = $('#query').value
         render()
@@ -493,8 +512,9 @@ export default function({parentElement, data, setTriggerValue}) {
       case 'about': return $('dialog').showModal()
       case 'dismiss': return $('dialog').close()
       case 'example': return submit(examples[key])
+      case 'askAI': return request(true)
       case 'clear': case 'home':
-        Object.assign(state,{country:'',query:'',browse:false,ranked:null,limit:5})
+        Object.assign(state,{country:'BD',query:'',browse:false,ranked:null,limit:5,explanation:null})
         // Fall through to restore the search view.
       case 'research':
         Object.assign(state,{page:'search',pending:null,error:null})
@@ -557,8 +577,14 @@ export default function({parentElement, data, setTriggerValue}) {
       if (state.lookup) $('#review').scrollIntoView({block:'start'})
       return
     }
-    if (data.answer.kind==='simulation') state.run = data.answer.run
-    else state.ranked = data.answer.ranked
+    if (data.answer.kind==='simulation') {
+      state.run = data.answer.run
+      if (!state.run?.agent && state.policy==='agent') state.policy='manual'
+    } else {
+      state.ranked = data.answer.ranked
+      state.explanation = data.answer.explanation
+      state.fallback = data.answer.fallback
+    }
     render()
     if (state.page==='sim' && state.moves.length) {
       const trace = $('.trace')

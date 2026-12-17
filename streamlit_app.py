@@ -4,6 +4,7 @@ import re
 import streamlit as st
 
 from bangladesh_laws import find_laws
+from constitutional_search import CATALOG, CONSTITUTION, api_key, explain, match_terms, ranked_search, references
 from inference import PASSAGES, ROOT, search, simulate
 
 
@@ -29,12 +30,22 @@ def handle_request():
             query = request["query"].strip()
             if not 0 < len(query) <= 500:
                 raise ValueError("Invalid query")
-            answer["ranked"] = search(query, request.get("adapted") is True)
+            ranked, fallback, boosts = ranked_search(query, request.get("adapted") is True)
+            answer.update(ranked=ranked, fallback=fallback)
+            if request.get("country") in ("", "BD", None):
+                answer["explanation"] = explain(query, ranked, boosts, request.get("ai") is True)
         elif request["kind"] == "match":
             story = request["story"].strip()
             if not 1 <= len(story) <= 2000:
                 raise ValueError("Invalid narrative")
             laws, status = find_laws(story)
+            exact = references(story)
+            boosts = match_terms(story)
+            relevant = [k for k in sorted(boosts, key=boosts.get, reverse=True)
+                        if boosts[k] >= 0.1 and k not in ("bdc-33", "bdc-39")]
+            additions = [{**CONSTITUTION[key], "id": key} for key in dict.fromkeys(exact + relevant[:3])
+                         if key in CONSTITUTION]
+            laws = additions + laws
             expression = re.search(r"freedom of speech|freedom of expression|censor|বাক্?স্বাধীনতা|মত\s*প্রকাশ", story, re.I)
             detention = re.search(r"\barrest\w*\b|\bdetention\b|\bdetained\b|গ্রে[ফপ]তার|আটক|হেফাজত", story, re.I)
             topics = set()
@@ -63,7 +74,11 @@ def handle_request():
                                      source_id=request.get("source"), objection=request.get("objection") is True)
     except Exception:
         logging.exception("ReCoDE inference failed")
-        answer["error"] = "The model could not finish this request. Please try again."
+        answer["error"] = {
+            "match": "Source lookup failed. Your case is still here. Try building the case again.",
+            "search": "Search is temporarily unavailable. Try again or browse the provisions.",
+            "simulation": "The simulation could not finish this step. Try again or edit the case."
+        }.get(request.get("kind"), "Please try again.")
     st.session_state.answer = answer
 
 
@@ -73,5 +88,6 @@ app = st.components.v2.component(
     css=(ROOT / "style.css").read_text(encoding="utf8"),
     js=(ROOT / "workspace.js").read_text(encoding="utf8"),
 )
-app(key="workspace", data={"passages": PASSAGES, "answer": st.session_state.get("answer")},
+app(key="workspace", data={"passages": PASSAGES, "catalog": CATALOG, "hasAI": bool(api_key()),
+                           "answer": st.session_state.get("answer")},
     on_request_change=handle_request)

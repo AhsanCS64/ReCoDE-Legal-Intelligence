@@ -48,7 +48,7 @@ def retrieval():
     return tokenizer, encoder, adapter.eval(), ids, vectors
 
 
-def search(query, adapted=False):
+def query_vector(query, adapted=False):
     import torch
 
     tokenizer, encoder, adapter, ids, vectors = retrieval()
@@ -62,6 +62,13 @@ def search(query, adapted=False):
             embedding = adapter(embedding)
         matrix = vectors["e5_contrastive" if adapted else "e5_frozen"]
         scores = (matrix @ embedding[0]).tolist()
+    return embedding[0].numpy(), dict(zip(ids, scores))
+
+
+def search(query, adapted=False):
+    _, original = query_vector(query, adapted)
+    ids = list(original)
+    scores = list(original.values())
     # Bridge common bilingual vocabulary and the wording of the English sources.
     terms = (
         (("আইনজীবী", "উকিল", "lawyer", "attorney", "counsel"), ("legal practitioner", "assistance of counsel")),
@@ -99,7 +106,7 @@ def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, o
     )
 
     if profile_id == "custom" and (source_id in {"own", "none"} or
-                                    re.fullmatch(r"law-\d+(?:-\d+)?", source_id or "")):
+                                    re.fullmatch(r"law-\d+(?:-\d+)?|bdc-[a-z0-9]+", source_id or "")):
         profile = CaseProfile("custom", "interactive", "general", source_id, (budget, budget),
                               float(witness), float(record), float(objection))
     elif profile_id == "custom":
@@ -111,7 +118,13 @@ def simulate(profile_id, budget, witness, record, moves=(), *, source_id=None, o
                               float(witness), float(record), float(objection))
     else:
         profile = next(p for p in PROFILES if p.profile_id == profile_id)
-    model = strategy() if profile.topic != "general" else None
+    model = None
+    if profile.topic != "general":
+        try:
+            model = strategy()
+        except (OSError, RuntimeError, ValueError, ImportError):
+            # Manual and checklist decisions can run while the model host is offline.
+            pass
     options = dict(budget_override=budget, witness_override=witness, record_override=record,
                    source_available=profile.source_id != "none")
     if not isinstance(moves, (tuple, list)) or len(moves) > len(ACTIONS):
