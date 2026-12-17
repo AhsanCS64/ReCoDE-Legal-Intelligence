@@ -50,8 +50,8 @@ export default function({parentElement, data, setTriggerValue}) {
     check_timeline:['Check timeline','Establish the sequence and unlock the record search.'],
     interview_witness:['Interview witness','Seek a first-hand account.'],
     obtain_record:['Obtain record','Look for documentary evidence.'],
-    verify_provision:['Verify provision','Check the constitutional citation for this issue.'],
-    address_objection:['Address objection','Respond using the verified provision and evidence.'],
+    verify_provision:['Check source','Review the selected reference for your argument.'],
+    address_objection:['Address objection','Respond using your source and evidence.'],
     corroborate_evidence:['Corroborate evidence','Check the evidence against the case file.'],
     submit_argument:['Submit argument','Close preparation and review the case.']
   }
@@ -140,6 +140,7 @@ export default function({parentElement, data, setTriggerValue}) {
     return `<div class="inside"><button class="back" data-action="home">← Back to search</button>
       ${form()}<div class="section-title"><h2>${state.browse?'Provisions':state.country?'Closest provisions':'Top match per jurisdiction'}</h2>
       <label class="model">${icon('tune',16)}<select aria-label="Search model" id="encoder">${options({base:'Multilingual E5',adapted:'Contrastive E5'},state.adapted?'adapted':'base')}</select>${icon('down',15)}</label></div>
+      ${!state.browse && state.ranked ? '<p class="hint">This collection covers expression and detention only. Other questions can return unrelated excerpts. For other topics, use your own source in the case simulator.</p>' : ''}
       ${message() || `<div class="results">${ids.slice(0,state.limit).map(k=>source(passages[k])).join('')}</div>
       ${ids.length>state.limit?'<button class="more" data-action="more">Show more provisions</button>':''}`}</div>`
   }
@@ -273,7 +274,7 @@ export default function({parentElement, data, setTriggerValue}) {
     const evidence = run.witness_found || run.record_found
     const reasons = {
       obtain_record:'Check the timeline first.',
-      address_objection:'Verify the provision and collect evidence first.',
+      address_objection:'Check the source and collect evidence first.',
       corroborate_evidence:'Collect a witness statement or record first.'
     }
     const facts = {
@@ -321,19 +322,19 @@ export default function({parentElement, data, setTriggerValue}) {
         ? 'The panel postpones its decision and invites a response to the objection.'
         : file.decision
     const missing = [
-      !run.source_verified && 'Verify the relevant provision.',
+      !run.source_verified && 'Choose “Check source” to include the reference in your argument.',
       !evidence && 'Obtain a witness statement or a record.',
       objection && 'Answer the objection using the citation and the evidence.'
     ].filter(Boolean)
     const scoreRows = [
       ['Timeline',done.has('check_timeline'),0.6],['Witness',run.witness_found,2.2],
-      ['Record',run.record_found,3.4],['Provision',run.source_verified,2.1],
+      ['Record',run.record_found,3.4],['Source',run.source_verified,2.1],
       ['Supported argument',run.evidence_supported,1.8],['Objection addressed',run.objection_addressed,2.9],
       ['Corroboration',done.has('corroborate_evidence'),1.3]
     ]
     const argument = [
       file.reference && file.issue,
-      run.source_verified ? `Under ${reference}, we ${file.request[0].toLowerCase()+file.request.slice(1)}` : 'The submission has no verified citation.',
+      run.source_verified ? `Citing ${reference}, we ${file.request[0].toLowerCase()+file.request.slice(1)}` : 'The submission has no citation.',
       done.has('check_timeline') && file.timeline,
       run.witness_found && file.witness,
       run.record_found && file.record,
@@ -347,7 +348,7 @@ export default function({parentElement, data, setTriggerValue}) {
       }).join('')
     return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${status}</h2>
       <p>${decision}</p>
-      <p>${missing.join(' ') || (run.objection_present?'The submission links evidence to a verified provision and responds to the objection.':'The submission includes evidence and a citation. No objection was raised.')}</p></div>
+      <p>${missing.join(' ') || (run.objection_present?'The submission cites a source, provides evidence and responds to the objection.':'The submission includes evidence and a citation. No objection was raised.')}</p></div>
       <div class="metrics"><div>Rubric score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
       <h3>Submitted argument</h3><p class="argument">${argument}</p>
       <p class="hint"><b>Open question</b> · ${file.gap}</p>
@@ -364,7 +365,7 @@ export default function({parentElement, data, setTriggerValue}) {
       ['Timeline',done.has('check_timeline')?'Established':'Unconfirmed'],
       ['Witness',run.witness_found?'Statement obtained':state.witness?'Not interviewed':'Unavailable'],
       ['Record',run.record_found?'Obtained':state.record?'Not collected':'Unavailable'],
-      [file.reference || passages[file.source].citation,run.source_verified?'Verified':'Unchecked'],
+      [file.reference || passages[file.source].citation,run.source_verified?'Cited':'Unchecked'],
       ['Objection',!run.objection_present?'None':run.objection_addressed?'Addressed':'Open']
     ]
     return `<div class="evidence"><h3>Case file</h3>
@@ -393,7 +394,7 @@ export default function({parentElement, data, setTriggerValue}) {
           <button class="primary jump" data-action="jump">Go to decisions ${icon('arrow')}</button>
           <button class="reset" data-action="reset">Reset scenario</button>
           <hr><h3>Source material</h3>
-          ${file.source==='own'?`<p>User-provided reference · ${file.reference}</p>`:[file.source,...file.context].map(id=>`<details class="tip"><summary>${passages[id].citation}</summary><p>${escape(passages[id].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[id].source_url)}">Official source ${icon('ext',15)}</a></details>`).join('')}
+          ${file.source==='own'?`<p>User-provided reference · ${file.reference}</p><small>The simulator records your choice to cite this source. It cannot verify the source or decide whether it applies.</small>`:[file.source,...file.context].map(id=>`<details class="tip"><summary>${passages[id].citation}</summary><p>${escape(passages[id].text)}</p><a target="_blank" rel="noopener noreferrer" href="${escape(passages[id].source_url)}">Official source ${icon('ext',15)}</a></details>`).join('')}
           ${file.contextNote?`<small>${file.contextNote}</small>`:''}
         </section>
         <section class="trace" tabindex="-1">
