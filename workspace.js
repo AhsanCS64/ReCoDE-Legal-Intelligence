@@ -318,7 +318,8 @@ export default function({parentElement, data, setTriggerValue}) {
       corroborate_evidence:'The supporting material was cross-checked in the exercise.',
       submit_argument:'Preparation closed.'
     }
-    const choices = Object.entries(actions).filter(([name])=>name!=='submit_argument' && !done.has(name) &&
+    const canChoose = state.policy==='manual' && !run.submitted
+    const choices = !canChoose ? '' : Object.entries(actions).filter(([name])=>name!=='submit_argument' && !done.has(name) &&
       (name!=='address_objection' || run.objection_present))
       .map(([name,[title,hint]])=>{
         const cost = state.run.costs[name]
@@ -336,7 +337,7 @@ export default function({parentElement, data, setTriggerValue}) {
     const progress = `<div class="row progress"><strong>${remaining} of ${run.initial_budget} units left</strong><span>${run.steps} ${run.steps===1?'step':'steps'} taken</span></div>
       <div class="meter">${Array.from({length:run.initial_budget},(_,i)=>`<span class="${i<remaining?'filled':''}"></span>`).join('')}</div>`
     const log = `<ol class="log">${run.trace.map(step=>`<li><b>${actions[step.action][0]}</b><small>${step.remaining_budget} left</small><p>${facts[step.action]}</p></li>`).join('')}</ol>`
-    if (state.policy==='manual' && !run.submitted) {
+    if (canChoose) {
       return `${progress}
         ${last?`<div class="discovery" role="status"><b>${actions[last.action][0]}</b><p>${facts[last.action]}</p></div>`:''}
         <h3>${run.available.length===1?'Ready to submit':'Choose your next action'}</h3>
