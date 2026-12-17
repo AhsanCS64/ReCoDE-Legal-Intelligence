@@ -125,20 +125,24 @@ def gemini(query, keys, secret):
         "answer (plain text, no links or citation numbers) and sources (array of the supporting ids). "
         "If the sources do not answer the question, return empty sources."
     )
-    body = {"systemInstruction": {"parts": [{"text": instruction}]},
-            "contents": [{"parts": [{"text": json.dumps({"question": query, "passages": passages})}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}}
-    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
-    req = Request(endpoint, data=json.dumps(body).encode(),
-                  headers={"Content-Type": "application/json", "x-goog-api-key": secret})
-    with urlopen(req, timeout=12) as response:
-        candidate = json.load(response)["candidates"][0]
-    result = json.loads(candidate["content"]["parts"][-1]["text"])
+    result = gemini_json(instruction, {"question": query, "passages": passages}, secret)
     sources = result["sources"]
     if (not isinstance(sources, list) or not sources or any(k not in keys for k in sources)
             or not isinstance(result["answer"], str) or not 1 <= len(result["answer"].strip()) <= 1500):
         return None
     return {"body": result["answer"], "sources": list(dict.fromkeys(sources)), "mode": "Gemini"}
+
+
+def gemini_json(instruction, payload, secret, *, timeout=12):
+    body = {"systemInstruction": {"parts": [{"text": instruction}]},
+            "contents": [{"parts": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}}
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
+    req = Request(endpoint, data=json.dumps(body).encode(),
+                  headers={"Content-Type": "application/json", "x-goog-api-key": secret})
+    with urlopen(req, timeout=timeout) as response:
+        candidate = json.load(response)["candidates"][0]
+    return json.loads(candidate["content"]["parts"][-1]["text"])
 
 
 def explain(query, ranked, boosts, country="BD"):

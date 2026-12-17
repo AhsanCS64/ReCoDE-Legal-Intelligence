@@ -4,6 +4,7 @@ import re
 import streamlit as st
 
 from bangladesh_laws import find_laws
+from case_generation import FIELDS, build_case, enrich_source, judge_case
 from constitutional_search import CATALOG, CONSTITUTION, api_key, explain, match_terms, ranked_search, references
 from inference import PASSAGES, ROOT, search, simulate
 
@@ -63,7 +64,11 @@ def handle_request():
                     if PASSAGES[key]["country_code"] == "BD" and PASSAGES[key]["topic"] in topics
                 ]
                 laws = constitution + laws
-            answer.update(matches=laws, lookup=status)
+            if laws:
+                laws[0] = enrich_source(laws[0])
+            scenario = build_case(story, laws)
+            st.session_state.case_sources = laws
+            answer.update(matches=laws, lookup=status, scenario=scenario)
         elif request["kind"] == "simulation":
             budget = int(request["budget"])
             if budget not in range(2, 10):
@@ -71,6 +76,15 @@ def handle_request():
             answer["run"] = simulate(request["profile"], budget, request["witness"] is True,
                                      request["record"] is True, request.get("moves", []),
                                      source_id=request.get("source"), objection=request.get("objection") is True)
+            run = answer["run"]["manual"]
+            supplied = request.get("case")
+            if run["submitted"] and isinstance(supplied, dict) and request["profile"] == "custom":
+                fields = {"story": 2000, **dict.fromkeys(FIELDS, 700)}
+                case = {key: supplied[key][:limit] for key, limit in fields.items()
+                        if isinstance(supplied.get(key), str)}
+                law = next((law for law in st.session_state.get("case_sources", [])
+                            if law["id"] == request.get("source")), None)
+                answer["outcome"] = judge_case(case, [enrich_source(law)] if law else [], run)
     except Exception:
         logging.exception("ReCoDE inference failed")
         answer["error"] = {

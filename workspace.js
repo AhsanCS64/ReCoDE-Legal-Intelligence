@@ -120,7 +120,11 @@ export default function({parentElement, data, setTriggerValue}) {
   }
   function message() {
     if (state.error) return `<div class="notice" role="alert">${escape(state.error)} <button data-action="retry">Try again</button></div>`
-    if (state.pending) return `<div class="notice" role="status"><span class="spinner"></span> ${state.page==='sim'?'Running the preparation policy…':'Finding relevant articles and preparing your answer…'}</div>`
+    if (state.pending) {
+      const loading = state.page!=='sim' ? 'Finding relevant articles and preparing your answer…' :
+        state.moves.at(-1)==='submit_argument' ? 'Reviewing your submission…' : 'Updating the case file…'
+      return `<div class="notice" role="status"><span class="spinner"></span> ${loading}</div>`
+    }
     return ''
   }
   function explanation() {
@@ -204,17 +208,20 @@ export default function({parentElement, data, setTriggerValue}) {
         <form id="narrative">
           <label for="story">What happened?</label>
           <p>Describe the events, evidence and disputed facts in English or বাংলা. The app looks for Bangladesh laws using search terms from your account. Use fictional names and omit identifying details.</p>
+          ${data.hasAI?'<small>Building or submitting your case sends the case details and selected sources to Google Gemini.</small>':''}
           <textarea id="story" data-field="story" maxlength="2000" required rows="8" placeholder="ঘটনাটি নিজের ভাষায় লিখুন…&#10;&#10;For example, a student journalist was stopped after taking photos. A shopkeeper saw the incident.">${escape(draft.story)}</textarea>
           <button type="submit" class="primary" ${state.pending?'disabled':''}>${ready?'Refresh suggestions':'Build case'} ${icon('arrow')}</button>
         </form>
-        ${state.pending?'<div class="notice" role="status"><span class="spinner"></span>Matching your case to sources…</div>':''}
+        ${state.pending?'<div class="notice" role="status"><span class="spinner"></span>Finding sources and preparing the scenario…</div>':''}
         ${state.error?`<p role="alert">${escape(state.error)}</p>`:''}
         <hr><h3>Practice cases</h3>${sampleList}
       </section>
       <section class="trace" id="review">
         ${ready?`<form id="details">
           <h2>Review your case</h2>
-          <p>Review the suggested source and the sentences picked out by keyword. Fill any gaps before you begin.</p>
+          ${state.scenario?`<h3>${escape(state.scenario.title)}</h3><p>${escape(state.scenario.brief)}</p>
+            ${state.scenario.assumptions?`<p><b>Fictional setup</b> · ${escape(state.scenario.assumptions)}</p>`:''}`:
+            '<p>Review the suggested sources and facts extracted from your account.</p>'}
           <label class="field">Source for this exercise
             <select id="matchSource">${options(sourceChoices,draft.source)}</select></label>
           ${state.lookup==='unavailable'?'<p role="status">The Ministry search could not respond. You can retry or prepare the case with the sources available.</p>':''}
@@ -251,16 +258,18 @@ export default function({parentElement, data, setTriggerValue}) {
     setTriggerValue('request',{kind:'match',story:draft.story.trim(),id:state.pending})
   }
 
-  function loadMatches(matches, lookup) {
+  function loadMatches(matches, lookup, scenario) {
     const draft = state.draft
     const extracted = extractFacts(draft.story)
     for (const [key,value] of Object.entries(extracted)) {
-      if (!state.edited[key]) draft[key] = value
+      if (!state.edited[key]) draft[key] = scenario?.[key] || value
     }
+    if (!state.edited.reply) draft.reply = scenario?.reply || ''
+    state.scenario = scenario
     state.matches = matches
     state.lookup = lookup
-    if (!state.edited.source || !matches.some(law=>law.id===draft.source)) {
-      draft.source = matches[0]?.id || 'none'
+    if (!state.edited.source || (draft.source!=='none' && !matches.some(law=>law.id===draft.source))) {
+      draft.source = scenario?.source_id || matches[0]?.id || 'none'
     }
   }
 
@@ -269,12 +278,16 @@ export default function({parentElement, data, setTriggerValue}) {
     const law = state.matches.find(candidate=>candidate.id===draft.source)
     const text = key=>escape(draft[key]?.trim()||'')
     const issue = text('issue') || 'Which facts support the account, and what still needs checking?'
+    const scenario = state.scenario
+    const caseInput = Object.fromEntries(['story','issue','timeline','witness','record','objection','reply']
+      .map(key=>[key,draft[key]?.trim() || '']))
     const file = {
       source:law?.id || 'none', law, story:text('story'), issue, objection:text('objection'), context:[],
+      caseInput, scenario,
       timeline:text('timeline') || 'Sequence reviewed from the account. Exact times still need confirmation.',
       witness:text('witness'), record:text('record'),
       reply:text('reply') || 'Compare the opposing account with the collected evidence and request clarification of the discrepancy.',
-      gap:law?.guide ? escape(law.guide) : 'Which parts of this account can be independently confirmed?',
+      gap:escape(scenario?.next_question || law?.guide || 'Which parts of this account can be independently confirmed?'),
       request:'Request a review of the facts and supporting material.',
       decision:'The panel accepts the request for further review and asks for independent verification of the submitted material.',
       reference:law ? escape(law.citation) : 'No citation selected'
@@ -313,7 +326,8 @@ export default function({parentElement, data, setTriggerValue}) {
         const unavailable = (name==='interview_witness' && !state.witness) || (name==='obtain_record' && !state.record)
         return `<button class="choice" data-action="move" data-key="${name}" ${locked?'disabled':''}>
           <span class="row">${title}<span class="cost">${cost} ${cost===1?'unit':'units'}</span></span>
-          <small>${locked?reason:unavailable?'Unavailable in this run. An attempt still costs time.':hint}</small></button>`
+          <small>${locked?reason:unavailable?'Unavailable in this run. An attempt still costs time.':
+            (name==='verify_provision' && file.scenario ? reference : escape(file.scenario?.choices?.[name] || hint))}</small></button>`
       }).join('')
     const last = run.trace.at(-1)
     const suggest = run.suggestion
@@ -364,9 +378,13 @@ export default function({parentElement, data, setTriggerValue}) {
         const result = state.run[key]
         return `<tr class="${key===state.policy?'current':''}"><th scope="row">${label}</th><td>${result.rubric_score.toFixed(1)}</td><td>${result.budget_spent}</td><td>${result.steps}</td><td>${(result.rubric_score-0.18*result.budget_spent).toFixed(2)}</td></tr>`
       }).join('')
-    return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${status}</h2>
-      <p>${decision}</p>
-      <p>${missing.join(' ') || (run.objection_present?'The submission cites a source, provides evidence and responds to the objection.':'The submission includes evidence and a citation. No objection was raised.')}</p></div>
+    const ruling = state.policy==='manual' ? state.outcome : null
+    const rulingSources = ruling?.sources.map(p=>`<a href="${escape(p.url)}" target="_blank" rel="noopener noreferrer">${escape(p.citation)} ${icon('ext',14)}</a>`).join('')
+    return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision${ruling?' · Gemini':''}</div><h2>${ruling?escape(ruling.decision):status}</h2>
+      ${ruling?`<p>${escape(ruling.reasoning)}</p><p><b>Effect of your choices</b> · ${escape(ruling.choice_effect)}</p>
+        <p><b>What happens next</b> · ${escape(ruling.next_steps)}</p>${rulingSources || ''}`:
+        `<p>${decision}</p><p>${missing.join(' ') || 'The panel reviewed your evidence, source and response.'}</p>
+        ${file.caseInput && data.hasAI && state.policy==='manual'?'<small>Showing the checklist outcome because a Gemini decision was unavailable.</small>':''}`}</div>
       <div class="metrics"><div>Rubric score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
       <h3>Submitted argument</h3><p class="argument">${argument}</p>
       <p class="hint"><b>Open question</b> · ${file.gap}</p>
@@ -402,7 +420,9 @@ export default function({parentElement, data, setTriggerValue}) {
       <div class="split">
         <section class="controls">${custom?`<h2>Case brief</h2><p>${file.reference}</p>`:`<label for="profile">Scenario</label>
           <select id="profile">${options(Object.fromEntries(Object.entries(scenarios).map(([key,s])=>[key,s.title])),state.profile)}</select>`}
-          <p class="story">${file.story}</p><b>${file.issue}</b>
+          ${file.scenario?`<h3>${escape(file.scenario.title)}</h3><p>${escape(file.scenario.brief)}</p>
+            ${file.scenario.assumptions?`<p><b>Fictional setup</b> · ${escape(file.scenario.assumptions)}</p>`:''}
+            <details><summary>Original account</summary><p class="story">${file.story}</p></details>`:`<p class="story">${file.story}</p>`}<b>${file.issue}</b>
           ${custom?'<p>Scoring uses the leads and actions you select. Source verification and corroboration are simulated steps.</p>':''}
           <div class="objection"><strong>Objection</strong><p>${file.objection || 'No objection in this exercise.'}</p></div>
           <label class="row" for="budget">Preparation budget <output>${state.budget} units</output></label>
@@ -420,7 +440,7 @@ export default function({parentElement, data, setTriggerValue}) {
         <section class="trace" tabindex="-1">
           <div class="switch">${Object.entries(policies).filter(([key])=>key!=='agent'||state.run?.agent).map(([key,label])=>`<button aria-pressed="${key===state.policy}" class="${state.policy===key?'selected':''}" data-action="policy" data-key="${key}">${label}</button>`).join('')}</div>
           ${message() || (run?investigation(run,file):'')}
-          <small>The fictional panel uses three rules. Missing evidence or a missing citation returns the file. An unanswered objection postpones review. Otherwise the panel grants the request for information. The preparation score is separate from that decision.</small>
+          <small>${custom && data.hasAI?'The fictional panel considers the facts, your choices and available sources. The preparation score uses a separate checklist.':'The checklist reviews evidence, citations and any response to an objection.'}</small>
         </section>
       </div></div>`
   }
@@ -438,10 +458,12 @@ export default function({parentElement, data, setTriggerValue}) {
   }
   function request() {
     state.error = null
+    if (state.page==='sim') state.outcome = null
     state.pending = crypto.randomUUID()
     const payload = state.page==='sim'
       ? {kind:'simulation', profile:state.profile, budget:state.budget, witness:state.witness,
-         record:state.record, moves:state.moves, source:state.file?.source, objection:!!state.file?.objection}
+         record:state.record, moves:state.moves, source:state.file?.source, objection:!!state.file?.objection,
+         case:state.moves.at(-1)==='submit_argument'?state.file?.caseInput:undefined}
       : {kind:'search', query:state.query, adapted:state.adapted, country:state.country}
     render()
     setTriggerValue('request', {id:state.pending,...payload})
@@ -572,13 +594,14 @@ export default function({parentElement, data, setTriggerValue}) {
     state.pending = null
     state.error = data.answer.error
     if (data.answer.kind==='match') {
-      if (data.answer.matches) loadMatches(data.answer.matches,data.answer.lookup)
+      if (data.answer.matches) loadMatches(data.answer.matches,data.answer.lookup,data.answer.scenario)
       render()
       if (state.lookup) $('#review').scrollIntoView({block:'start'})
       return
     }
     if (data.answer.kind==='simulation') {
       state.run = data.answer.run
+      state.outcome = data.answer.outcome
       if (!state.run?.agent && state.policy==='agent') state.policy='manual'
     } else {
       state.ranked = data.answer.ranked
