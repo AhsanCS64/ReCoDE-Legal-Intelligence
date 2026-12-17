@@ -130,7 +130,7 @@ def gemini(query, keys, secret):
     if (not isinstance(sources, list) or not sources or any(k not in keys for k in sources)
             or not isinstance(result["answer"], str) or not 1 <= len(result["answer"].strip()) <= 1500):
         return None
-    return {"body": result["answer"], "sources": list(dict.fromkeys(sources)), "mode": "Gemini"}
+    return {"body": result["answer"], "sources": list(dict.fromkeys(sources)), "mode": "AI explanation"}
 
 
 def gemini_json(instruction, payload, secret, *, timeout=12):

@@ -98,7 +98,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <input aria-label="Legal question" id="query" maxlength="500" required autocomplete="off" placeholder="Ask a question in English or বাংলা" value="${escape(state.query)}">
       ${state.query?`<button type="button" aria-label="Clear search" data-action="clear">${icon('close')}</button>`:''}
       <button class="primary" type="submit" ${state.pending?'disabled':''}>${icon('search',19)} Search</button>
-    </form>${data.hasAI?'<small class="search-info">Search sends your question and matching passages to Google Gemini for an answer.</small>':''}`
+    </form>${data.hasAI?'<small class="search-info">An external AI service processes your question and the matching passages.</small>':''}`
   }
   function landing() {
     return `<section class="hero">
@@ -138,7 +138,7 @@ export default function({parentElement, data, setTriggerValue}) {
       <div class="kicker">${countries[state.country || 'BD']} · ${escape(answer?.mode || 'Constitution')}</div>
       <p>${escape(answer?.body || 'No matching provision found. Check the article number or try different words.')}</p>
       <div class="references">${links.join('')}</div>
-      ${answer?.unavailable?'<small>Gemini is unavailable. Showing local results.</small>':''}
+      ${answer?.unavailable?'<small>The AI service is unavailable. Showing local results.</small>':''}
     </section>`
   }
   function results() {
@@ -208,7 +208,7 @@ export default function({parentElement, data, setTriggerValue}) {
         <form id="narrative">
           <label for="story">What happened?</label>
           <p>Describe the events, evidence and disputed facts in English or বাংলা. The app looks for Bangladesh laws using search terms from your account. Use fictional names and omit identifying details.</p>
-          ${data.hasAI?'<small>Building or submitting your case sends the case details and selected sources to Google Gemini.</small>':''}
+          ${data.hasAI?'<small>An external AI service processes the details and sources when you build or submit a case.</small>':''}
           <textarea id="story" data-field="story" maxlength="2000" required rows="8" placeholder="ঘটনাটি নিজের ভাষায় লিখুন…&#10;&#10;For example, a student journalist was stopped after taking photos. A shopkeeper saw the incident.">${escape(draft.story)}</textarea>
           <button type="submit" class="primary" ${state.pending?'disabled':''}>${ready?'Refresh suggestions':'Build case'} ${icon('arrow')}</button>
         </form>
@@ -380,18 +380,18 @@ export default function({parentElement, data, setTriggerValue}) {
       }).join('')
     const ruling = state.policy==='manual' ? state.outcome : null
     const rulingSources = ruling?.sources.map(p=>`<a href="${escape(p.url)}" target="_blank" rel="noopener noreferrer">${escape(p.citation)} ${icon('ext',14)}</a>`).join('')
-    return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision${ruling?' · Gemini':''}</div><h2>${ruling?escape(ruling.decision):status}</h2>
+    return `<div class="outcome" role="status"><div class="kicker">Fictional panel decision</div><h2>${ruling?escape(ruling.decision):status}</h2>
       ${ruling?`<p>${escape(ruling.reasoning)}</p><p><b>Effect of your choices</b> · ${escape(ruling.choice_effect)}</p>
         <p><b>What happens next</b> · ${escape(ruling.next_steps)}</p>${rulingSources || ''}`:
         `<p>${decision}</p><p>${missing.join(' ') || 'The panel reviewed your evidence, source and response.'}</p>
-        ${file.caseInput && data.hasAI && state.policy==='manual'?'<small>Showing the checklist outcome because a Gemini decision was unavailable.</small>':''}`}</div>
-      <div class="metrics"><div>Rubric score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
+        ${file.caseInput && data.hasAI && state.policy==='manual'?'<small>Showing the checklist outcome because the AI decision was unavailable.</small>':''}`}</div>
+      <div class="metrics"><div>Preparation score<b>${run.rubric_score.toFixed(1)}</b></div><div>Budget used<b>${run.budget_spent} / ${run.initial_budget}</b></div><div>Steps<b>${run.steps}</b></div></div>
       <h3>Submitted argument</h3><p class="argument">${argument}</p>
       <p class="hint"><b>Open question</b> · ${file.gap}</p>
       ${state.policy==='manual'?'<div class="finish"><button class="primary" data-action="undo">Revise argument</button><button data-action="restart">Start over</button></div>':''}
       <h3>Strategy comparison</h3>
       <div class="scoretable"><table><thead><tr><th>Strategy</th><th>Score</th><th>Spent</th><th>Steps</th><th>Return</th></tr></thead><tbody>${comparison}</tbody></table></div>
-      <small>Return deducts 0.18 points per unit spent. Each strategy uses the same starting conditions.</small>
+      <small>The preparation score adds points for the work shown below. The fictional ruling is evaluated separately. Return subtracts 0.18 points per budget unit spent so you can compare strategies under the same conditions.</small>
       <details class="tip"><summary>Scoring breakdown</summary>${scoreRows.map(([name,earned,value])=>`<div class="row">${name}<span>${earned?value.toFixed(1):'0.0'} / ${value.toFixed(1)}</span></div>`).join('')}</details>
       ${caseFile(run,file,done)}<h3>Action history</h3>${log}`
   }
