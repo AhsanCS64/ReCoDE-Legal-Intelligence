@@ -21,6 +21,24 @@ nav {gap:36px;height:100%;position:absolute;left:50%;transform:translateX(-50%)}
 nav button,.about {white-space:nowrap;font-size:15px;font-weight:500;color:var(--soft);height:100%;border-bottom:2px solid transparent}
 nav .active {color:var(--green);border-bottom-color:var(--green);font-weight:600}
 .about {padding:0 8px}
+.methods {max-width:1040px;margin:auto}
+.methods-lead {max-width:76ch;line-height:1.7}
+.method-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:24px 0}
+.method-grid article {margin:0}
+.method-grid p {line-height:1.65;margin-top:10px}
+.method-section {padding:30px 0;border-top:1px solid var(--line)}
+.method-section h2 + p {margin-top:12px}
+.method-figure {background:#fffefa;border:1px solid var(--line);margin:18px 0;padding:14px;border-radius:14px}
+.method-figure img {display:block;width:100%;height:auto}
+.method-figure.precision img {max-width:790px;margin:auto}
+.method-figure figcaption {color:var(--soft);font-size:14px;margin:12px 5px 4px}
+.method-scope {background:#edf3ea;border-radius:14px;padding:24px}
+.method-scope p {margin:12px 0}
+.method-scope .references {display:flex;flex-wrap:wrap;gap:12px 22px}
+@media(max-width:620px){
+ .method-grid {grid-template-columns:1fr;gap:14px}
+ .method-figure {padding:8px}
+}
 .hero {position:relative;display:flex;align-items:center;min-height:clamp(335px,30vw,413px);padding:48px 0 37px}
 .court {position:absolute;right:-6%;bottom:4%;width:56%;mask-image:linear-gradient(90deg,transparent,#000 17%,#000 90%,transparent),linear-gradient(0deg,transparent,#000 12%,#000 96%,transparent);mask-composite:intersect}
 .intro {position:relative}
@@ -225,7 +243,7 @@ dialog::backdrop {background:#071d1770;backdrop-filter:blur(4px)}
  footer {flex-wrap:wrap}
 }
 @media(max-width:440px){
- nav {gap:14px}
+ nav {gap:9px}
  nav button {gap:5px;font-size:13px}
  nav svg {display:none}
  .brand {font-size:22px}

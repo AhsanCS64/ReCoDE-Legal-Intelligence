@@ -88,7 +88,8 @@ export default function({parentElement, data, setTriggerValue}) {
   const header = () => `<header><div class="wrap top">
     <button class="brand" data-action="home">${icon('scales',33)}ReCoDE</button>
     <nav><button class="${state.page==='search'?'active':''}" data-action="research">${icon('search')}Legal search</button>
-    <button class="${state.page!=='search'?'active':''}" data-action="sim">${icon('case')}Case simulator</button>
+    <button class="${['sim','builder'].includes(state.page)?'active':''}" data-action="sim">${icon('case')}Case simulator</button>
+    <button class="${state.page==='methods'?'active':''}" ${state.page==='methods'?'aria-current="page"':''} data-action="methods">How it works</button>
     <button class="about" data-action="about">${icon('info',17)}About</button></nav>
   </div></header>`
   function form() {
@@ -444,8 +445,51 @@ export default function({parentElement, data, setTriggerValue}) {
         </section>
       </div></div>`
   }
+  function methodsPage() {
+    return `<div class="inside methods">
+      <div class="kicker">ReCoDE · Project methods</div>
+      <h1>How ReCoDE was built</h1>
+      <p class="methods-lead">ReCoDE combines bilingual constitutional search with a fictional Bangladesh case simulator. The search retrieves official passages. The simulator lets you prepare a case, then see how your choices affect the outcome.</p>
+      <div class="method-grid">
+        <article><h2>Legal search</h2>
+          <p>Multilingual E5 encodes Bangla and English questions and ranks passages by similarity. Exact article numbers and bilingual keyword matches help surface specific provisions. The optional contrastive adapter learned to favour a matching passage over a difficult non-match while keeping the base encoder frozen.</p>
+          <p>The app uses the retrieved passages to generate a plain-language explanation with official links. Built-in reading guides and keyword search provide fallbacks.</p></article>
+        <article><h2>Case simulator</h2>
+          <p>The builder finds candidate laws for a user's facts. The player chooses which evidence to gather and which sources or objections to check within a preparation budget. A generated fictional ruling explains the effect of those choices.</p>
+          <p>Double DQN, a reinforcement learning method, learned which action to take in the original speech and detention exercises. It receives points for case preparation and a small penalty for each budget unit spent.</p></article>
+      </div>
+
+      <section class="method-section">
+        <h2>Training and validation</h2>
+        <div class="method-grid">
+          <div><h3>Retrieval</h3><p>The pilot used 27 passages from five jurisdictions and 40 questions grouped into 20 bilingual families. The split was 14 training, 6 validation and 20 test questions. Related question variants stayed together. The adapter trained on 24 triplets and epoch 1 was selected using validation mean reciprocal rank.</p></div>
+          <div><h3>Case preparation</h3><p>Double DQN trained for 1,800 episodes on four fictional case profiles. Two separate profiles were used for validation and three were held out for testing. The selected checkpoint was episode 1,800.</p></div>
+        </div>
+        <figure class="method-figure"><img src="app/static/training-curves.png" loading="lazy" alt="Contrastive training loss drops from 0.77 to about 0.01. Double DQN training and validation return rise over 1,800 episodes.">
+          <figcaption>Training loss and simulated return. Dashed lines mark the checkpoints selected using validation results.</figcaption></figure>
+      </section>
+
+      <section class="method-section">
+        <h2>Held-out evaluation</h2>
+        <p class="methods-lead">Retrieval was tested on 10 Bangla and 10 English questions. Each search was restricted to the correct jurisdiction. The strategy policies played the same 300 synthetic test episodes.</p>
+        <figure class="method-figure precision"><img src="app/static/precision-recall.png" loading="lazy" alt="At three results, BM25 achieved 16.7% precision and 50% recall. Both E5 models achieved 33.3% precision and 100% recall.">
+          <figcaption>Precision@3 is the share of the three result slots containing a labelled match. Recall@3 is the share of labelled matches recovered in those slots. This test labels one match per question, so finding it yields one of three slots and full recall.</figcaption></figure>
+        <figure class="method-figure"><img src="app/static/heldout-results.png" loading="lazy" alt="Both E5 models had mean reciprocal rank of 0.90 in English and 0.95 in Bangla. Double DQN averaged 7.35 simulated return, close to the greedy heuristic at 7.37.">
+          <figcaption>Mean reciprocal rank rewards finding the first labelled passage earlier. Simulated return subtracts 0.18 points per budget unit from the preparation score.</figcaption></figure>
+        <div class="method-grid">
+          <div><h3>Search results</h3><p>Both E5 variants ranked the labelled passage first for 17 of 20 questions and in the top three for all 20. They tied at 0.925 mean reciprocal rank. BM25 reached 0.475 overall.</p></div>
+          <div><h3>Strategy results</h3><p>Mean return was 7.35 for Double DQN, 7.37 for the greedy heuristic, 6.24 for the fixed checklist and 2.38 for random actions. The learned policy improved on the checklist by 1.11 points and performed similarly to the greedy heuristic.</p></div>
+        </div>
+      </section>
+      <aside class="method-scope"><h2>What the evaluation covers</h2>
+        <p>These results describe a small pilot on expression and detention. The expanded Bangladesh Constitution index, generated explanations and custom case rulings were outside that benchmark. The strategy scores measure preparation in fictional cases.</p>
+        <div class="references"><a href="https://github.com/AhsanCS64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">View source code ${icon('ext',14)}</a><a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">View model files ${icon('ext',14)}</a></div>
+      </aside>
+    </div>`
+  }
+
   function render() {
-    const content = state.page==='builder' ? caseBuilder() : state.page==='sim' ? simulation() : state.browse||state.query ? results() : landing()
+    const content = state.page==='methods' ? methodsPage() : state.page==='builder' ? caseBuilder() : state.page==='sim' ? simulation() : state.browse||state.query ? results() : landing()
     root.innerHTML = `${header()}<main class="wrap">${content}</main>
       <footer class="wrap">ReCoDE · Educational research only <a href="https://huggingface.co/Archmage64/ReCoDE-Legal-Intelligence" target="_blank" rel="noopener noreferrer">Models on Hugging Face ${icon('ext',14)}</a></footer>
       <dialog><button class="dismiss" data-action="dismiss" aria-label="Close">${icon('close')}</button>
@@ -533,6 +577,11 @@ export default function({parentElement, data, setTriggerValue}) {
     const {action,key} = button.dataset
     switch(action) {
       case 'about': return $('dialog').showModal()
+      case 'methods':
+        Object.assign(state,{page:'methods',pending:null,error:null})
+        render()
+        $('.methods h1').scrollIntoView({block:'nearest'})
+        return
       case 'dismiss': return $('dialog').close()
       case 'example': return submit(examples[key])
       case 'clear': case 'home':
